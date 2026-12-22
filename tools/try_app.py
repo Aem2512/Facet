@@ -30,7 +30,8 @@ def back(): sh("shell", "input", "keyevent", "BACK"); time.sleep(1.5)
 part = sys.argv[1]
 # a small screen (same layout), so the emulator's software graphics keep up
 sh("shell", "wm", "size", "720x1600"); sh("shell", "wm", "density", "280"); time.sleep(3)
-time.sleep(20)   # the system finishes its own first start
+for k in "gms apps.messaging googlequicksearchbox apps.wellbeing apps.photos youtube apps.youtube.music gm calendar apps.maps apps.docs".split(): sh("shell", "pm", "disable-user", "--user", "0", "com.google.android." + k)
+time.sleep(15)   # the system finishes its own first start
 if part != "home": sh("shell", "cmd", "uimode", "night", "yes")
 print(sh("shell", "am", "start", "-W", "-n", "com.facet.band/.MainActivity"))
 shot("start", 2); time.sleep(12)
