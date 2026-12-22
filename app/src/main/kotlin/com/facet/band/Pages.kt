@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -119,6 +120,7 @@ import io.github.tianli0.coui17.patterns.FormDialog
 import io.github.tianli0.coui17.patterns.GlassMenu
 import io.github.tianli0.coui17.patterns.GroupCard
 import io.github.tianli0.coui17.patterns.KeyValueRow
+import io.github.tianli0.coui17.patterns.LazyGroupRow
 import io.github.tianli0.coui17.patterns.LocalOnPageColor
 import io.github.tianli0.coui17.patterns.MenuEntry
 import io.github.tianli0.coui17.patterns.Page
@@ -640,11 +642,13 @@ private fun LazyListScope.console(band: Band) {
 
 private fun LazyListScope.packed(band: Band) {
     if (band.files.isEmpty()) item { EmptyMessage(title = "No packed files", subtitle = "Native faces keep their pictures inside the face itself.") }
-    else item {
-        GroupCard {
-            band.files.forEachIndexed { i, p ->
-                ArrowPreference(title = p.name.substringAfterLast('/'), summary = p.name.substringBeforeLast('/', "").ifEmpty { null }, statusText = size(p.size.toLong()), onClick = { band.loadFile(p.name) }, cardListPosition = cardListPositionOf(i, band.files.size))
-            }
+    else itemsIndexed(band.files, key = { _, p -> p.name }) { i, p ->
+        val pos = cardListPositionOf(i, band.files.size)
+        LazyGroupRow(pos) {
+            ArrowPreference(
+                title = p.name.substringAfterLast('/'), summary = p.name.substringBeforeLast('/', "").ifEmpty { null }, statusText = size(p.size.toLong()),
+                onClick = { band.loadFile(p.name) }, cardListPosition = pos,
+            )
         }
     }
 }

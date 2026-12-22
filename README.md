@@ -2,6 +2,8 @@
 
 Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or without) installing them on the real one.
 
+![Facet](docs/screens.png)
+
 ## Features
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
 - **Runs both kinds of face**: native ones (digits, rings, hands, complications) and Lua ones (LVGL, animations, touch, timers).
