@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,8 +95,6 @@ import io.github.suqi8.coui.kmp.icon.extended.ChevronBackward
 import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Copy
 import io.github.suqi8.coui.kmp.icon.extended.Delete
-import io.github.suqi8.coui.kmp.icon.extended.ExpandLess
-import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.Hide
 import io.github.suqi8.coui.kmp.icon.extended.Lock
 import io.github.suqi8.coui.kmp.icon.extended.Notes
@@ -366,8 +365,8 @@ private fun Element(m: Maker, s: MkState, e: MkSel, group: String, setGroup: (St
                 val sub = when { e.linked && e.changed -> "Linked to Wake, changed here"; e.linked -> "Linked to Wake"; e.only -> "Only on Always-On"; e.lock -> "Locked"; else -> null }
                 if (sub != null) Text(sub, fontSize = 11.sp, color = COUITheme.colorScheme.onSurfaceSecondary, maxLines = 1)
             }
-            ToolbarIcon(COUIIcons.ExpandLess, "To the Front", { m.act("up") })
-            ToolbarIcon(COUIIcons.ExpandMore, "To the Back", { m.act("down") })
+            ToolbarIcon(COUIIcons.ChevronBackward, "To the Front", { m.act("up") }, Modifier.rotate(90f))
+            ToolbarIcon(COUIIcons.ChevronForward, "To the Back", { m.act("down") }, Modifier.rotate(90f))
             ToolbarIcon(COUIIcons.Copy, "Duplicate", { m.act("dup") })
             ToolbarIcon(COUIIcons.Delete, "Delete", { m.act("del") })
         }
@@ -433,7 +432,7 @@ private fun Rows(m: Maker, owner: String, rows: List<MkRow>, ask: (MkRow) -> Uni
                     "nudge" -> Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(r.label, fontSize = 16.sp, modifier = Modifier.weight(1f))
                         ToolbarIcon(COUIIcons.ChevronBackward, "Left", { m.act("nudge", "l") }); ToolbarIcon(COUIIcons.ChevronForward, "Right", { m.act("nudge", "r") })
-                        ToolbarIcon(COUIIcons.ExpandLess, "Up", { m.act("nudge", "u") }); ToolbarIcon(COUIIcons.ExpandMore, "Down", { m.act("nudge", "d") })
+                        ToolbarIcon(COUIIcons.ChevronBackward, "Up", { m.act("nudge", "u") }, Modifier.rotate(90f)); ToolbarIcon(COUIIcons.ChevronForward, "Down", { m.act("nudge", "d") }, Modifier.rotate(90f))
                     }
                     "do" -> ArrowPreference(title = r.label, summary = r.sub, onClick = { m.act(r.k.removePrefix("@")) }, cardListPosition = pos)
                 }
@@ -522,7 +521,8 @@ private fun FontRow(m: Maker, f: MkFont, on: Boolean, pos: CardListPosition, pic
     val ctx = LocalContext.current
     val family = remember(f.id) {
         try {
-            val t = if (f.file == null) android.graphics.Typeface.createFromAsset(ctx.assets, "web/fonts/${f.id}.ttf") else if (f.file.extension in setOf("ttf", "otf")) android.graphics.Typeface.Builder(f.file).build() else null
+            val b = if (f.file == null) android.graphics.Typeface.Builder(ctx.assets, "web/fonts/${f.id}.ttf") else if (f.file.extension in setOf("ttf", "otf")) android.graphics.Typeface.Builder(f.file) else null
+            val t = b?.setFontVariationSettings("'wght' 600")?.build()
             if (t != null) FontFamily(t) else null
         } catch (_: Exception) {
             null

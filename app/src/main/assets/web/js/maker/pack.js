@@ -94,7 +94,7 @@ export function layout({ id, title, screens, preview, tail }) {
 
 /** Builds a face from parts. Pictures used twice are stored once. */
 export function packFace({ id, title, preview, screens }) {
-  const n = new Array(10).fill(0), tail = [], seen = new Map();
+  const n = [0, 0, 0, 0, 0, 0, 1, 0, 0, 0], tail = [], seen = new Map();
   const out = screens.map((s, k) => ({ name: k ? "night" : "norm", tables: Array.from({ length: 10 }, () => []) }));
   let T;
   const rec = (kind, d) => { const r = { id: ((kind << 24) | n[kind]++) >>> 0, d }; T[kind].push(r); if (kind >= KIND.ANIM && kind !== KIND.NAME) tail.push(r); return r.id; };

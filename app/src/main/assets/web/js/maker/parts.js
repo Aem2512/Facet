@@ -309,7 +309,7 @@ export const TYPES = {
       const a = env.asset(e.asset), mask = (g) => outline(g, e.kind === "ring" ? "circle" : e.kind, e.w, e.h, e.corner);
       if (!a) return still({ ...e, look: "hollow", line: 1.5, op: 50 }, env, e.w, e.h, mask);
       const t = rad(e.rot || 0), W = Math.abs(e.w * Math.cos(t)) + Math.abs(e.h * Math.sin(t)), H = Math.abs(e.w * Math.sin(t)) + Math.abs(e.h * Math.cos(t)), hw = Math.ceil(W / 2) + reach(e), hh = Math.ceil(H / 2) + reach(e), k = (Math.max(e.w / a.width, e.h / a.height) * (e.zoom || 100)) / 100;
-      const pic = (s) => { const c = canvas(2 * hw * s, 2 * hh * s), g = c.getContext("2d", { willReadFrequently: true }); g.scale(s, s); g.imageSmoothingQuality = "high"; g.translate(hw, hh); g.rotate(t); g.drawImage(a, (-a.width * k) / 2, (-a.height * k) / 2, a.width * k, a.height * k); return c; };
+      const pic = (s) => { const c = canvas(2 * hw * s, 2 * hh * s), g = c.getContext("2d", { willReadFrequently: true }); g.scale(s, s); g.imageSmoothingQuality = "high"; g.translate(hw, hh); g.rotate(t); g.drawImage(a, (-a.width * k) / 2, (-a.height * k) / 2, a.width * k, a.height * k); g.setTransform(1, 0, 0, 1, 0, 0); return c; };
       const m = shape(2 * hw, 2 * hh, fine(2 * hw, 2 * hh, env.q), (g) => { g.save(); g.translate(hw, hh); g.rotate(t); mask(g); g.restore(); g.globalCompositeOperation = "source-in"; g.drawImage(pic(1), 0, 0); });
       if (e.look === "hollow") return moving(e, env, finish(m, e), -hw, -hh, [-W / 2, -H / 2, W / 2, H / 2]);
       const c = pic(1), g = c.getContext("2d"); g.globalCompositeOperation = "destination-in"; g.drawImage(finish(m, { c1: "#fff", op: e.op }), 0, 0); g.globalCompositeOperation = "source-over";
