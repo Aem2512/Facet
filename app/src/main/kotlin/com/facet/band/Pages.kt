@@ -656,8 +656,8 @@ private fun LazyListScope.packed(band: Band) {
 @Composable
 private fun FileView(f: OpenFile) {
     val pic = remember(f) { f.png?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-    // long scripts as chunks of lines, so opening a big file stays instant
-    val parts = remember(f) { f.text.orEmpty().lines().chunked(60).map { it.joinToString("\n") } }
+    // chunks of lines, and packed data tables cut short, so opening a big file stays instant (Copy gives all of it)
+    val parts = remember(f) { f.text.orEmpty().lines().map { if (it.length > 300) it.take(300) + " … (${it.length} characters)" else it }.chunked(40).map { it.joinToString("\n") } }
     if (pic != null) {
         PageList {
             item {
