@@ -18,7 +18,10 @@ async function compare(P, name, shots) {
     const x = ga.getImageData(0, 0, mk.W, mk.H).data, y = gb.getImageData(0, 0, mk.W, mk.H).data; for (let k = 0; k < x.length; k++) { const e = Math.abs(x[k] - y[k]); if (e > worst) worst = e; if (e > 3) diff++; }
     if (shots && h === 10) { const v = document.createElement("div"); v.append(b); v.append(document.createElement("br"), `${name} ${s}`); document.body.append(v); }
   } });
-  results.push({ name, kb: Math.round(r.bytes.length / 1024), ms, worst, diff, parts: r.parts, checks: r.checks.filter((c) => !c.ok).map((c) => c.msg) }); return f;
+  // a ring's moving end is drawn by the browser; what is in the file must be exact
+  let rings = 0; const plain = (d) => { for (let k = 0; k < d.length; k += 4) if (!d[k + 3]) d[k] = d[k + 1] = d[k + 2] = 0; return d; };
+  for (const p of mk.compile("wake", 4).parts) if (p.t === "arc") { const w = [...f.widgets.values()].find((k) => k.type === 4 && k.src === p.src && k.px === p.px && k.from === p.from && k.sweep === p.sweep && k.radius === p.r), a = w && plain(f.images.get(w.ref).get()), b = plain(p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.c.width, p.c.height).data); rings += !a || a.length !== b.length || a.some((v, k) => v !== b[k]) ? 1000 : 1; }
+  results.push({ rings, name, kb: Math.round(r.bytes.length / 1024), ms, worst, diff, parts: r.parts, checks: r.checks.filter((c) => !c.ok).map((c) => c.msg) }); return f;
 }
 try {
   await mk.boot;

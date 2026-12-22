@@ -165,7 +165,7 @@ class Maker(private val app: Context, private val band: Band) {
         try {
             val o = JSONObject(project(id).readText())
             val n = java.util.UUID.randomUUID().toString().replace("-", "").take(14)
-            o.put("id", n).put("face", "16764" + (0..99999).random().toString().padStart(5, "0")).put("name", (o.optString("name") + " 2").take(40))
+            o.put("id", n).put("face", "16764" + (0..99999).random().toString().padStart(5, '0')).put("name", (o.optString("name") + " 2").take(40))
             project(n).writeText(o.toString())
             if (picture(id).exists()) picture(id).copyTo(picture(n), true)
         } catch (_: Exception) {
