@@ -1,0 +1,136 @@
+package com.facet.band
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/** One imported face. The file is stored under its own hash, so the same face is never kept twice. */
+data class Face(
+    val id: String, val name: String, val file: String, val added: Long, val bytes: Long,
+    val faceId: String = "", val device: String = "", val w: Int = 0, val h: Int = 0, val r: Int = 0,
+    val lua: Boolean = false, val aod: Boolean = false, val slots: Int = 0, val files: Int = 0, val pics: Int = 0,
+)
+
+class ReadResult(val faces: List<Pair<String, ByteArray>>, val problem: String?)
+
+/** The faces on this phone (private app storage). */
+object Library {
+    private const val MAX_FILE = 64 * 1024 * 1024
+    private const val MAX_TOTAL = 192L * 1024 * 1024
+    private const val MAX_ENTRIES = 3000
+    private val MAGIC = byteArrayOf(0x5A, 0xA5.toByte(), 0x34, 0x12)
+
+    private fun dir(c: Context) = File(c.filesDir, "faces").apply { mkdirs() }
+    private fun index(c: Context) = File(c.filesDir, "faces.json")
+    fun file(c: Context, id: String) = File(dir(c), "${safe(id)}.bin")
+    fun preview(c: Context, id: String) = File(dir(c), "${safe(id)}.png")
+    private fun safe(id: String) = id.filter { it.isLetterOrDigit() }
+
+    @Synchronized
+    fun load(c: Context): List<Face> = try {
+        val a = JSONArray(index(c).readText())
+        (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            Face(
+                o.getString("id"), o.getString("name"), o.optString("file"), o.optLong("added"), o.optLong("bytes"),
+                o.optString("faceId"), o.optString("device"), o.optInt("w"), o.optInt("h"), o.optInt("r"),
+                o.optBoolean("lua"), o.optBoolean("aod"), o.optInt("slots"), o.optInt("files"), o.optInt("pics"),
+            )
+        }.filter { file(c, it.id).exists() }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    @Synchronized
+    fun save(c: Context, faces: List<Face>) {
+        val a = JSONArray()
+        for (f in faces) a.put(
+            JSONObject().put("id", f.id).put("name", f.name).put("file", f.file).put("added", f.added).put("bytes", f.bytes)
+                .put("faceId", f.faceId).put("device", f.device).put("w", f.w).put("h", f.h).put("r", f.r)
+                .put("lua", f.lua).put("aod", f.aod).put("slots", f.slots).put("files", f.files).put("pics", f.pics),
+        )
+        val tmp = File(c.filesDir, "faces.json.tmp")
+        tmp.writeText(a.toString())
+        tmp.renameTo(index(c))
+    }
+
+    fun idOf(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).take(10).joinToString("") { "%02x".format(it) }
+
+    fun nameOf(c: Context, uri: Uri): String {
+        try {
+            c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q ->
+                if (q.moveToFirst()) q.getString(0)?.let { return it }
+            }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "face.bin"
+    }
+
+    /** Every face inside a file: the file itself, or whatever a zip or rpk around it holds. */
+    fun read(c: Context, uri: Uri): ReadResult = try {
+        val bytes = c.contentResolver.openInputStream(uri)?.use { limited(it, MAX_FILE) }
+        if (bytes == null) ReadResult(emptyList(), "The file could not be read.") else extract(nameOf(c, uri), bytes)
+    } catch (_: TooBig) {
+        ReadResult(emptyList(), "The file is too big for a band face.")
+    } catch (_: Exception) {
+        ReadResult(emptyList(), "The file could not be read.")
+    }
+
+    fun extract(name: String, bytes: ByteArray): ReadResult {
+        val out = mutableListOf<Pair<String, ByteArray>>()
+        val budget = longArrayOf(MAX_TOTAL, MAX_ENTRIES.toLong())
+        collect(name, bytes, 0, out, budget)
+        return ReadResult(out, if (out.isEmpty()) "No Xiaomi band face was found in ${name.take(60)}." else null)
+    }
+
+    private fun collect(name: String, b: ByteArray, depth: Int, out: MutableList<Pair<String, ByteArray>>, budget: LongArray) {
+        if (starts(b, 0, MAGIC)) {
+            out += name to b
+            return
+        }
+        if (b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && depth < 3) {
+            ZipInputStream(ByteArrayInputStream(b)).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    if (--budget[1] < 0) return
+                    if (e.isDirectory) continue
+                    val n = e.name.substringAfterLast('/')
+                    val d = limited(z, minOf(MAX_FILE.toLong(), budget[0]).toInt())
+                    budget[0] -= d.size.toLong()
+                    if (starts(d, 0, MAGIC) || starts(d, 0, byteArrayOf(0x50, 0x4B))) {
+                        // "watchface.bin" says nothing: use the archive's name for it
+                        val plain = n.substringBeforeLast('.').lowercase()
+                        val label = if (plain in setOf("watchface", "resource", "binfile", "face")) name.substringBeforeLast('.') + ".bin" else n
+                        collect(label, d, depth + 1, out, budget)
+                    }
+                }
+            }
+            return
+        }
+        // a face wrapped in a small header of its own
+        val at = (1 until minOf(b.size - 256, 65536).coerceAtLeast(1)).firstOrNull { starts(b, it, MAGIC) }
+        if (at != null) out += name to b.copyOfRange(at, b.size)
+    }
+
+    private fun starts(b: ByteArray, at: Int, m: ByteArray): Boolean = b.size >= at + m.size && m.indices.all { b[at + it] == m[it] }
+
+    private class TooBig : Exception()
+
+    private fun limited(s: InputStream, max: Int): ByteArray {
+        val o = ByteArrayOutputStream()
+        val buf = ByteArray(65536)
+        while (true) {
+            val n = s.read(buf)
+            if (n < 0) return o.toByteArray()
+            if (o.size() + n > max) throw TooBig()
+            o.write(buf, 0, n)
+        }
+    }
+}

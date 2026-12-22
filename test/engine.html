@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Facet engine test</title><body style="background:#333;color:#eee;font:12px sans-serif;margin:8px"><div id="o" style="display:flex;flex-wrap:wrap;gap:8px"></div><pre id="l"></pre>
+<script src="vendor/wasmoon.js"></script>
+<script type="module">
+import { Sim, previewCanvas } from "./js/sim.js";
+const q = new URLSearchParams(location.search);
+const list = (await (await fetch("/list?" + (q.get("d") || "."))).json()).slice(+(q.get("from") || 0), +(q.get("to") || 999));
+window.results = [];
+const [H, M] = (q.get("t") || "10:09").split(":").map(Number);
+for (const f of list) {
+  const logs = [];
+  const sim = new Sim((m) => { if (m.type === "log") logs.push(m.level + ": " + m.msg); });
+  sim.setTime({ y: 2026, mo: 12, d: 22, h: H, m: M, s: 36 }); sim.speed = 0; sim.setNow(sim.simBase);
+  const r = { f, logs };
+  try {
+    const t0 = performance.now();
+    const go = await sim.open(await (await fetch("/faces/" + f)).arrayBuffer(), "t" + f);
+    r.load = Math.round(performance.now() - t0);
+    go();
+    let t = performance.now();
+    for (let i = 0; i < 130; i++) { sim.frame(t += 16.7); if (i % 30 === 29) await new Promise((r) => setTimeout(r, 0)); }
+    if (q.get("s")) { sim.setState(q.get("s")); for (let i = 0; i < 5; i++) sim.frame(t += 16.7); }
+    r.stats = sim.takeStats();
+    const c = document.createElement("canvas"), s = q.get("z") || 0.5, d = sim.face.device; const pv = q.get("p") ? previewCanvas(sim.face) : null;
+    c.width = d.w * s * (pv ? 2 : 1) + (pv ? 4 : 0); c.height = d.h * s; const g = c.getContext("2d"); g.drawImage(sim.canvas, 0, 0, d.w * s, d.h * s); if (pv) g.drawImage(pv, d.w * s + 4, 0, d.w * s, d.h * s);
+    const b = document.createElement("div"); b.append(c, document.createElement("br"), f.split("/").pop().slice(0, 20)); o.append(b);
+  } catch (e) { r.err = e.message + " " + (e.stack || "").split("\n")[1]; }
+  if (sim.lua) sim.lua.close();
+  results.push(r);
+}
+l.textContent = results.filter((r) => r.err || r.logs.length).map((r) => r.f + (r.err ? " ERR " + r.err : "") + "\n   " + r.logs.slice(0, 5).map((x) => x.slice(0, 400)).join("\n   ")).join("\n");
+document.title = "done";
+</script>

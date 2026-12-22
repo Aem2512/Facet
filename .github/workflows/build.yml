@@ -1,0 +1,112 @@
+name: Build Facet APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+env:
+  # ColorOS 17 component library (community, Apache-2.0), pinned to a commit whose CI passed .
+  COUI17_SHA: b23fc267a5ebe3a9f8cc2f7daba450b88683b925
+
+jobs:
+  # Runs third-party build code (COUI17's Gradle scripts). No access to the signing key or a
+  # write token; produces an unsigned APK.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Checkout COUI17
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: TIANLI0/COUI17
+          ref: ${{ env.COUI17_SHA }}
+          path: coui17
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Build unsigned APK
+        run: |
+          set -e
+          # The app is built as a module of the COUI17 build, so it uses the same toolchain.
+          cp -r app coui17/facet
+          # Release notes inside the app (Settings › Updates and Version History).
+          mkdir -p coui17/facet/src/main/assets
+          cp CHANGELOG.md coui17/facet/src/main/assets/CHANGELOG.md
+          echo 'include(":facet")' >> coui17/settings.gradle.kts
+          cd coui17
+          ./gradlew --no-daemon :facet:assembleRelease
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned
+          path: coui17/facet/build/outputs/apk/release/facet-release-unsigned.apk
+          retention-days: 1
+
+  # Holds the key. Runs only GitHub's and the Android SDK's own tools.
+  sign-and-publish:
+    needs: build
+    # Test builds of other branches stop before signing.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: "build-tools;37.0.0"
+
+      - name: Sign
+        env:
+          KS_B64: ${{ secrets.FACET_KEYSTORE_B64 }}
+          FACET_KS_PASS: ${{ secrets.FACET_KEYSTORE_PASS }}
+        run: |
+          set -e
+          if [ -z "$KS_B64" ] || [ -z "$FACET_KS_PASS" ]; then echo "Signing secrets are missing"; exit 1; fi
+          KS="$RUNNER_TEMP/facet.p12"
+          echo "$KS_B64" | tr -d '[:space:]' | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/zipalign" -p -f 4 facet-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-key-alias facet --ks-pass env:FACET_KS_PASS --out signed.apk aligned.apk
+          rm -f "$KS"
+          "$BT/apksigner" verify --print-certs signed.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          cp signed.apk "Facet-$V.apk"
+          # Release notes: this version's section of CHANGELOG.md (falls back to the commit title).
+          awk -v v="$V" '$0 == "## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md | sed '/^$/d' > notes.md
+          [ -s notes.md ] || git log -1 --pretty=%s > notes.md
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" "Facet-$V.apk" --clobber
+            gh release edit "v$V" --notes-file notes.md
+          else
+            # a version with a suffix (1.5.0-beta.1) is a pre-release: never "latest", offered only with Beta Versions on
+            PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
+            gh release create "v$V" "Facet-$V.apk" --title "Facet $V" --notes-file notes.md $PRE
+          fi
