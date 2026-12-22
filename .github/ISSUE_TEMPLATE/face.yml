@@ -1,0 +1,31 @@
+name: Submit a face
+description: Offer your own watch face for the Store in Facet
+title: "Face: "
+labels: [face]
+body:
+  - type: markdown
+    attributes:
+      value: Only send faces you made yourself, with pictures and fonts you may share. Zip the `.bin` or `.face` file so GitHub accepts it.
+  - type: input
+    id: name
+    attributes: { label: Name of the face }
+    validations: { required: true }
+  - type: input
+    id: band
+    attributes: { label: Which band is it for?, placeholder: "Band 11" }
+    validations: { required: true }
+  - type: textarea
+    id: file
+    attributes: { label: The face and one screenshot, description: Drop the zip and the picture here. }
+    validations: { required: true }
+  - type: input
+    id: license
+    attributes: { label: License, placeholder: "MIT, GPL-3.0, CC BY 4.0…" }
+    validations: { required: true }
+  - type: checkboxes
+    id: mine
+    attributes:
+      label: Rights
+      options:
+        - label: I made this face, and it may be shared in the Store under this license.
+          required: true
