@@ -69,6 +69,8 @@ class Band(private val app: Context) {
     private var dark = true
     private var showing = true
 
+    val maker by lazy { Maker(app, this) }
+
     val face: Face? get() = faces.firstOrNull { it.id == current }
     fun now(): Long = clockMs + (SystemClock.elapsedRealtime() - clockAt) * speed
 
@@ -103,6 +105,15 @@ class Band(private val app: Context) {
     fun release(w: WebView) {
         if (web === w) web = null
         w.destroy()
+    }
+
+    /** For the maker: runs a call on the page. */
+    fun run(code: String) = js(code)
+    /** A face from the maker joined the library: the last build of the same project makes room for it. */
+    fun made(id: String, project: String, name: String) {
+        val old = faces.filter { it.maker == project && it.id != id }.map { it.id }.toSet()
+        update(faces.filter { it.id !in old }.map { if (it.id == id) it.copy(maker = project, name = name) else it })
+        main.postDelayed({ old.forEach { Library.file(app, it).delete(); Library.preview(app, it).delete() } }, 1500)
     }
 
     private fun js(code: String) {
@@ -256,7 +267,7 @@ class Band(private val app: Context) {
 
     private fun got(o: JSONObject) {
         when (o.optString("type")) {
-            "ready" -> { ready = true; start() }
+            "ready" -> { ready = true; start(); maker.again() }
             "info" -> pending.remove(o.optString("id"))?.invoke(o)
             "opened" -> { shown = true; state = "ON"; lua = o.optBoolean("lua"); slots = slotsOf(o.optJSONArray("slots")) }
             "failed" -> { logs += LogLine("error", o.optString("error")); say(o.optString("error"), 6000) }
@@ -289,7 +300,8 @@ class Band(private val app: Context) {
                 }
             }
             "shot" -> onShot(o.optString("kind"), Base64.decode(o.getString("png"), Base64.DEFAULT))
-            "vibrate" -> if (Prefs.on(app, "haptics", true)) app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            "mk", "mknew", "mksave", "mkstarters", "mkcheck", "mkfocus", "mkerror", "mkbuilt" -> maker.got(o)
+            "vibrate" -> if (Prefs.on(app, "haptics", true)) app.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createPredefined(if (o.optString("kind") == "tick") VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK))
             "lost" -> generation++
         }
     }
@@ -310,7 +322,11 @@ class Band(private val app: Context) {
             val path = u.path.orEmpty().trimStart('/')
             if (path.contains("..")) return none()
             return try {
-                if (path.startsWith("face/")) {
+                if (path.startsWith("maker/")) {
+                    val f = maker.file(path.removePrefix("maker/")) ?: return none()
+                    val mime = when (f.extension) { "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; "jpg" -> "image/jpeg"; else -> "application/octet-stream" }
+                    WebResourceResponse(mime, null, f.inputStream())
+                } else if (path.startsWith("face/")) {
                     val f = Library.file(app, path.removePrefix("face/"))
                     if (!f.exists()) return none()
                     WebResourceResponse("application/octet-stream", null, f.inputStream())
@@ -320,6 +336,8 @@ class Band(private val app: Context) {
                         "js" -> "text/javascript"
                         "lua" -> "text/plain"
                         "wasm" -> "application/wasm"
+                        "json" -> "application/json"
+                        "ttf" -> "font/ttf"
                         else -> return none()
                     }
                     WebResourceResponse(mime, if (mime.startsWith("text")) "utf-8" else null, app.assets.open("web/$path"))
@@ -344,7 +362,7 @@ class Band(private val app: Context) {
 
     companion object {
         private const val HOST = "facet.local"
-        private const val ORIGIN = "https://$HOST"
+        const val ORIGIN = "https://$HOST"
         val WEATHER = listOf(0 to "Sunny", 1 to "Partly Cloudy", 2 to "Overcast", 3 to "Showers", 4 to "Thunderstorm", 6 to "Sleet", 7 to "Light Rain", 9 to "Heavy Rain", 14 to "Light Snow", 16 to "Heavy Snow", 18 to "Fog", 53 to "Haze")
 
         fun shared(c: Context, name: String): File = File(File(c.cacheDir, "shared").apply { mkdirs() }, name)

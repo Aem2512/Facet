@@ -109,7 +109,7 @@ import io.github.tianli0.coui17.patterns.floatingHalo
 import io.github.tianli0.coui17.patterns.pageContainerColor
 
 enum class Tab { Band, Faces, Data, Settings }
-enum class Sub { Inspect, Look, Updates, Notes, Licenses }
+enum class Sub { Maker, Inspect, Look, Updates, Notes, Licenses }
 
 /** Everything the one button on the Band page can do. */
 enum class Act(val title: String, val icon: ImageVector) {
@@ -170,6 +170,12 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
 
     LaunchedEffect(dark, band.ready) { band.theme(dark) }
     LaunchedEffect(band.ready) { if (band.ready) host.next() }
+    LaunchedEffect(Unit) {
+        band.maker.load()
+        band.maker.openNew = { id -> if (band.maker.open(id)) sub = Sub.Maker }
+        // a finished face goes straight onto the band
+        band.maker.built = { f -> sub = null; tab = Tab.Band; band.open(f.id); band.say(band.maker.checks?.firstOrNull { !it.ok }?.msg ?: "Built and in your Library", 5000) }
+    }
     LaunchedEffect(host.goHome) { if (host.goHome > 0) { sub = null; tab = Tab.Band } }
     LaunchedEffect(host.toUpdates) { if (host.toUpdates > 0) { tab = Tab.Settings; sub = Sub.Updates } }
     LaunchedEffect(tab, sub, top, nav) {
@@ -177,9 +183,9 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
         else if (tab == Tab.Band) band.layout("home", (top + 84.dp).value.toInt(), (nav + 176.dp).value.toInt())
         if (tab != Tab.Band && band.editing) band.edit(false)
         // inspecting keeps the face running, so its numbers are real
-        band.showing((sub == null && (tab == Tab.Band || tab == Tab.Data)) || sub == Sub.Inspect || !band.shown || sub == Sub.Look)
+        band.showing((sub == null && (tab == Tab.Band || tab == Tab.Data)) || sub == Sub.Inspect || sub == Sub.Maker || !band.shown || sub == Sub.Look)
     }
-    BackHandler(enabled = sub != null || tab != Tab.Band || band.editing) {
+    BackHandler(enabled = (sub != null && sub != Sub.Maker) || tab != Tab.Band || band.editing) {
         when {
             sub != null -> sub = null
             band.editing -> band.edit(false)
@@ -234,6 +240,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                     label = "page",
                 ) { (s, t) ->
                     when (s) {
+                        Sub.Maker -> MakerPage(host, band) { sub = null }
                         Sub.Inspect -> InspectPage(host, band) { sub = null }
                         Sub.Look -> LookPage(band) { sub = null }
                         Sub.Updates -> UpdatesPage(host) { sub = null }
@@ -241,7 +248,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                         Sub.Licenses -> LicensesPage { sub = null }
                         null -> when (t) {
                             Tab.Band -> BandPage(band, { sub = Sub.Inspect }, pick, ::run)
-                            Tab.Faces -> FacesPage(host, band, pick, { id -> if (id != band.current) band.open(id); tab = Tab.Band }) { id ->
+                            Tab.Faces -> FacesPage(host, band, pick, { id -> if (id != band.current) band.open(id); tab = Tab.Band }, { id -> if (band.maker.open(id)) sub = Sub.Maker }) { id ->
                                 if (id != band.current) band.open(id)
                                 sub = Sub.Inspect
                             }

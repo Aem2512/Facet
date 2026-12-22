@@ -16,8 +16,8 @@ android {
         applicationId = "com.facet.band"
         minSdk = 31
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
     }
     buildTypes {
         release {
@@ -38,7 +38,7 @@ android {
         compose = true
     }
     androidResources {
-        noCompress += listOf("bin")
+        noCompress += listOf("bin", "ttf")
     }
 }
 

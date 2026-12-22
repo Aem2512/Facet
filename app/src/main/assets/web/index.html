@@ -6,8 +6,9 @@
 :root[data-theme=light]{--bg:#e9ebef;--mid:#fbfbfd}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 body{background:radial-gradient(ellipse 90% 60% at 50% 42%,var(--mid),var(--bg));transition:background-color .4s}
-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:none;transition:opacity .28s}
+#m{opacity:0;pointer-events:none}#m.on{opacity:1;pointer-events:auto}#m.on~#c{opacity:0;pointer-events:none}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script src="vendor/wasmoon.js"></script></head>
-<body><canvas id="c"></canvas><script type="module" src="js/main.js"></script></body></html>
+<body><canvas id="m"></canvas><canvas id="c"></canvas><script type="module" src="js/main.js"></script></body></html>

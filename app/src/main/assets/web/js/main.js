@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Sim, parseFace, previewCanvas } from "./sim.js";
 import { Stage } from "./scene.js";
+import { Maker } from "./maker/maker.js";
 
 const host = window.FacetHost;
 const post = (m) => { try { host ? host.post(JSON.stringify(m)) : window.onFacet && window.onFacet(m); } catch (e) { console.error(e); } };
@@ -9,6 +10,8 @@ const canvas = document.getElementById("c"), root = document.documentElement;
 const follow = (s) => window.Facet && window.Facet._state(s);
 const sim = new Sim((m) => { if (m.type === "state") follow(m.state); if (m.type === "topic") { startMotion(); topics.add(m.name); return; } post(m); });
 const stage = new Stage(canvas), topics = new Set();
+
+const maker = new Maker({ post, sim, el: document.getElementById("m"), base: new URL("../", import.meta.url).href });
 
 // the screen's texture: the face, enlarged smoothly
 const screen = document.createElement("canvas"), sg = screen.getContext("2d");
@@ -46,6 +49,7 @@ let visible = true, statT = 0;
 function loop(t) {
   requestAnimationFrame(loop);
   if (!visible) return;
+  if (maker.active) { maker.frame(t); return; }
   stage.resize();
   if (sim.face) {
     if (sim.frame(t)) { compose(t); measureTint(t); }
@@ -132,8 +136,19 @@ function info(face, key) {
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error("The face file could not be read."); return r.arrayBuffer(); };
 let opening = 0;
 
+const b64bytes = (b) => { let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
+
 window.Facet = {
-  sim, stage,
+  sim, stage, maker,
+  // ---- the face maker (js/maker)
+  mkOpen(json, top, bottom) { maker.ins = { t: top, b: bottom }; maker.open(json).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
+  mkNew(id, dev, name) { return maker.boot.then(() => maker.fresh(id, dev, name)).then((P) => post({ type: "mknew", id: P.id, name: P.name, json: JSON.stringify(P) })); },
+  mkClose() { maker.close(); stage.last = performance.now(); stage.dirty = true; },
+  mkInsets(t, b) { maker.ins = { t, b }; maker.dirty = true; },
+  mkSet(k, v) { maker.set(k, v); }, mkAdd(w) { maker.add(w); }, mkAct(n, a) { maker.act(n, a); }, mkShow(s) { maker.show(s); }, mkFonts(l) { maker.setFonts(l); },
+  mkStarters() { maker.prepareStarters().then((list) => post({ type: "mkstarters", list })); },
+  mkCheck() { post({ type: "mkcheck", list: maker.check() }); },
+  mkBuild() { if (!maker.P) return; const P = maker.P; maker.save(true); maker.build().then((r) => post({ type: "mkbuilt", id: P.id, name: P.name, face: P.face, checks: r.checks, data: b64bytes(r.bytes) })).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
   /** Reads a face without running it (for the library). */
   async inspect(url, key) { try { post({ type: "info", ok: true, ...info(parseFace(await get(url)), key) }); } catch (e) { post({ type: "info", ok: false, id: key, error: e.message }); } },
   async open(url, key, quick) {

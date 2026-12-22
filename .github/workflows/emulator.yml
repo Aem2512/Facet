@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [home, faces, settings, inspect, store]
+        part: [home, faces, settings, inspect, store, maker]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:

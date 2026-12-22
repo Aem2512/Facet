@@ -5,7 +5,10 @@ import { toCanvas } from "./draw.js";
 
 export class NativeScreen {
   constructor(face, index, io) {
-    this.face = face; this.io = io; this.index = index;
+    // ids start again on every screen in some faces, so a screen looks in its own tables first
+    this.face = Object.create(face, { tables: { value: null } }); const own = (face.screens[index] || {}).own;
+    if (own) for (const k of Object.keys(own)) this.face[k] = own[k];
+    this.io = io; this.index = index;
     this.elements = (face.screens[index] || { elements: [] }).elements.filter((e) => e.kind !== KIND.FILE);
     this.pics = new Map(); this.t0 = null; this.key = null; this.unknown = new Set();
   }
@@ -14,7 +17,8 @@ export class NativeScreen {
     if (c === undefined) {
       const im = this.face.images.get(id);
       c = null;
-      if (im) try { c = toCanvas({ w: im.w, h: im.h, rgba: im.get() }); } catch (e) { this.io.log("warn", "A picture could not be read: " + e.message); }
+      if (im && im.c) c = im.c;                                          // the maker's own pictures
+      else if (im) try { c = toCanvas({ w: im.w, h: im.h, rgba: im.get() }); } catch (e) { this.io.log("warn", "A picture could not be read: " + e.message); }
       this.pics.set(id, c);
     }
     return c;
@@ -24,7 +28,7 @@ export class NativeScreen {
     let c = this.pics.get(k);
     if (c === undefined) {
       const l = this.face.lists.get(id);
-      c = l && l.frames[i] ? toCanvas({ w: l.w, h: l.h, rgba: l.frames[i]() }) : null;
+      c = l && l.frames[i] ? (typeof l.frames[i] === "function" ? toCanvas({ w: l.w, h: l.h, rgba: l.frames[i]() }) : l.frames[i]) : null;
       this.pics.set(k, c);
     }
     return c;

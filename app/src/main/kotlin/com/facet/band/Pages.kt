@@ -189,11 +189,13 @@ private fun rememberPreview(f: Face, version: Int): ImageBitmap? {
 }
 
 @Composable
-fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -> Unit, inspect: (String) -> Unit) {
+fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -> Unit, design: (String) -> Unit, inspect: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var part by rememberSaveable { mutableIntStateOf(0) }
     val shop = host.store
     if (part == 1) StoreLoader(shop)
+    var asked by remember { mutableStateOf<Pair<Project, String>?>(null) }
+    if (part == 2) LaunchedEffect(band.ready) { band.maker.load(); if (band.ready) band.maker.wantStarters() }
     var renaming by remember { mutableStateOf<Face?>(null) }
     var deleting by remember { mutableStateOf<Face?>(null) }
     var exporting by remember { mutableStateOf<Face?>(null) }
@@ -211,16 +213,20 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
     Page(title = "Faces", immersive = true, actions = { ToolbarIcon(COUIIcons.Add, "Import", pick) }) {
         PageList {
             item(key = "part") {
-                TabRow(tabs = listOf("Library", "Store"), selectedTabIndex = part, onTabSelected = { part = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 6.dp))
+                TabRow(tabs = listOf("Library", "Store", "Make"), selectedTabIndex = part, onTabSelected = { part = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 6.dp))
             }
             item(key = "search") {
                 SearchBar(
-                    query = query, onQueryChange = { query = it }, onSearch = {}, onExpandedChange = {}, label = if (part == 1) "Search the Store" else "Search faces",
+                    query = query, onQueryChange = { query = it }, onSearch = {}, onExpandedChange = {}, label = when (part) { 1 -> "Search the Store"; 2 -> "Search your designs"; else -> "Search faces" },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
             }
             if (part == 1) {
                 store(band, shop, query)
+                return@PageList
+            }
+            if (part == 2) {
+                make(band.maker, query, { p, what -> asked = p to what }, design)
                 return@PageList
             }
             if (shown.isEmpty()) item(key = "empty") {
@@ -240,6 +246,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
                             f, f.id == band.current, band.generationOfPics, { open(f.id) },
                             listOf(
                                 MenuEntry("Details", icon = COUIIcons.Info) { inspect(f.id) },
+                                *(if (f.maker.isNotEmpty() && band.maker.projects.any { it.id == f.maker }) arrayOf(MenuEntry("Edit Design", icon = COUIIcons.Tune) { design(f.maker) }) else emptyArray()),
                                 MenuEntry("Rename", icon = COUIIcons.Notes) { renaming = f },
                                 MenuEntry("Share", icon = COUIIcons.Share) { host.shareFace(f) },
                                 MenuEntry("Export", icon = COUIIcons.File) { exporting = f; export.launch(f.file) },
@@ -253,6 +260,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
         }
     }
     StoreDetail(band, host, shop)
+    MakeDialogs(band.maker, asked) { asked = null }
     var name by remember { mutableStateOf("") }
     LaunchedEffect(renaming) { renaming?.let { name = it.name } }
     Solid {
@@ -726,6 +734,8 @@ fun LicensesPage(back: () -> Unit) {
             item { Note("COUI17 by TIANLI0 and contributors (Apache-2.0): the ColorOS 17 interface.") }
             item { Note("three.js by its authors (MIT): the 3D band.") }
             item { Note("wasmoon by Gabriel Francisco and Lua 5.4 by Lua.org, PUC-Rio (MIT): runs the faces' scripts.") }
+            item { Note("Maker fonts: 31 open fonts, each under the SIL Open Font License 1.1 (Google Fonts and DSEG by keshikan). Their licenses are in the app's source.") }
+            item { Note("Material Symbols by Google (Apache-2.0): the maker's icons.") }
             item { Note("band-face-viewer by hassan-xsf (MIT): its LVGL model was the starting point of Facet's.") }
             item { Note("Store faces: Hassan Shakil (MIT) and Emre (GPL-3.0). Each face names its maker and license.") }
             item { Note("Xiaomi, Mi Band and ColorOS are trademarks of their owners. Facet has no connection to them. Watch faces belong to the people who made them.") }

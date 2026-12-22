@@ -163,7 +163,9 @@ export function parseFace(buf) {
       if (long) { const t = (u32(o + 0x44) & 0xff) >> 2; o += 0x48 + (t > 1 ? t * 4 : 0); }
     }
     if (o + 88 > b.length) break;
-    const screen = { elements: [], bg: u32(o) };
+    const screen = { elements: [], bg: u32(o) }, T = ["images", "lists", "anims", "names", "widgets", "slots", "actions"];
+    // some faces number the pictures and parts of every screen from 0 again
+    const into = s ? { ...face, ...Object.fromEntries(T.map((k) => [k, new Map()])) } : face;
     for (let t = 0; t < 10; t++) {
       const n = u32(o + 8 + 8 * t), off = u32(o + 12 + 8 * t);
       if (n > 20000 || off > b.length) { face.warnings.push(`Screen ${s + 1}: table ${t} is damaged and was skipped.`); continue; }
@@ -172,8 +174,12 @@ export function parseFace(buf) {
         if (p + 16 > b.length || ro >= b.length) continue;
         const d = b.subarray(ro, Math.min(b.length, ro + rs));
         const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-        try { record(face, screen, t, id, d, dv, b, ro); } catch (e) { face.warnings.push(`Record ${id.toString(16)}: ${e.message}`); }
+        try { record(into, screen, t, id, d, dv, b, ro); } catch (e) { face.warnings.push(`Record ${id.toString(16)}: ${e.message}`); }
       }
+    }
+    if (s) {
+      screen.own = {};
+      for (const k of T) { screen.own[k] = new Map([...face[k], ...into[k]]); for (const [id, v] of into[k]) if (!face[k].has(id)) face[k].set(id, v); }
     }
     face.screens.push(screen);
   }

@@ -17,6 +17,7 @@ data class Face(
     val id: String, val name: String, val file: String, val added: Long, val bytes: Long,
     val faceId: String = "", val device: String = "", val w: Int = 0, val h: Int = 0, val r: Int = 0,
     val lua: Boolean = false, val aod: Boolean = false, val slots: Int = 0, val files: Int = 0, val pics: Int = 0,
+    val maker: String = "",                             // the project it was made from, in the face maker
 )
 
 class ReadResult(val faces: List<Pair<String, ByteArray>>, val problem: String?)
@@ -41,7 +42,7 @@ object Library {
             Face(
                 o.getString("id"), o.getString("name"), o.optString("file"), o.optLong("added"), o.optLong("bytes"),
                 o.optString("faceId"), o.optString("device"), o.optInt("w"), o.optInt("h"), o.optInt("r"),
-                o.optBoolean("lua"), o.optBoolean("aod"), o.optInt("slots"), o.optInt("files"), o.optInt("pics"),
+                o.optBoolean("lua"), o.optBoolean("aod"), o.optInt("slots"), o.optInt("files"), o.optInt("pics"), o.optString("maker"),
             )
         }.filter { file(c, it.id).exists() }
     } catch (_: Exception) {
@@ -54,7 +55,7 @@ object Library {
         for (f in faces) a.put(
             JSONObject().put("id", f.id).put("name", f.name).put("file", f.file).put("added", f.added).put("bytes", f.bytes)
                 .put("faceId", f.faceId).put("device", f.device).put("w", f.w).put("h", f.h).put("r", f.r)
-                .put("lua", f.lua).put("aod", f.aod).put("slots", f.slots).put("files", f.files).put("pics", f.pics),
+                .put("lua", f.lua).put("aod", f.aod).put("slots", f.slots).put("files", f.files).put("pics", f.pics).put("maker", f.maker),
         )
         val tmp = File(c.filesDir, "faces.json.tmp")
         tmp.writeText(a.toString())

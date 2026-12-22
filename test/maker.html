@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>maker test</title><style>body{background:#2b2d31;color:#eee;font:12px sans-serif;margin:8px}canvas{border-radius:40px;margin:3px;background:#000}#m{position:fixed;left:-900px;width:400px;height:800px}div{display:inline-block;vertical-align:top;margin:4px;text-align:center}</style>
+<canvas id="m"></canvas><pre id="l"></pre><script type="module">
+// builds faces, reads them back and compares them with what the editor shows
+import { Sim, parseFace } from "/js/sim.js";
+import { NativeScreen } from "/js/native.js";
+import { Maker, TYPES } from "/js/maker/maker.js";
+import { settings, make } from "/js/maker/parts.js";
+import { TEMPLATES } from "/js/maker/templates.js";
+const q = new URLSearchParams(location.search), log = (s) => { document.getElementById("l").textContent += s + "\n"; }, sim = new Sim(() => {}), results = (window.results = []);
+const mk = (window.mk = new Maker({ post: (m) => { if (m.type === "mkerror") log("ERROR " + m.msg); }, sim, el: document.getElementById("m"), base: location.origin + "/" }));
+const cv = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+const times = [[10, 9, 36], [0, 0, 0], [23, 58, 59], [7, 5, 12], [12, 30, 30]];
+async function compare(P, name, shots) {
+  const t0 = performance.now(); await mk.open(P); const r = await mk.build(), ms = Math.round(performance.now() - t0), f = parseFace(r.bytes); let worst = 0, diff = 0;
+  ["wake", "aod"].forEach((s, i) => { if (i && !P.aod.own) return; for (const [h, m, c] of times) {
+    const d = new Date(2026, 11, 22, h, m, c), io = mk.io(+d), a = cv(mk.W, mk.H), b = cv(mk.W, mk.H), ga = a.getContext("2d", { willReadFrequently: true }), gb = b.getContext("2d", { willReadFrequently: true });
+    const n = mk.screen(s, 4, +d); n.n.render(ga, 0, true); new NativeScreen(f, i, io).render(gb, 0, true);
+    const x = ga.getImageData(0, 0, mk.W, mk.H).data, y = gb.getImageData(0, 0, mk.W, mk.H).data; for (let k = 0; k < x.length; k++) { const e = Math.abs(x[k] - y[k]); if (e > worst) worst = e; if (e > 3) diff++; }
+    if (shots && h === 10) { const v = document.createElement("div"); v.append(b); v.append(document.createElement("br"), `${name} ${s}`); document.body.append(v); }
+  } });
+  results.push({ name, kb: Math.round(r.bytes.length / 1024), ms, worst, diff, parts: r.parts, checks: r.checks.filter((c) => !c.ok).map((c) => c.msg) }); return f;
+}
+try {
+  await mk.boot;
+  if (q.get("t") !== "0") for (const t of TEMPLATES) if (t.id !== "blank") await compare(t.make(Maker.blank()), t.id, true);
+  // random settings on every element, on both screens
+  const n = +(q.get("n") || 0), pickOne = (l) => l[Math.floor(Math.random() * l.length)];
+  for (let k = 0; k < n; k++) {
+    const P = Maker.blank(pickOne(["band11", "band11", "band9", "pro"])); P.aod.look = pickOne(["hollow", "same", "dim"]); const names = [];
+    for (let j = 0; j < 3; j++) {
+      const type = pickOne(Object.keys(TYPES)), e = make(type, { x: 40 + Math.random() * 130, y: 60 + Math.random() * 380 }); names.push(type); P.wake.push(e); mk.P = mk.P || P;
+      for (let z = 0; z < 6; z++) { const rows = settings(e, { W: 212, H: 520, fonts: mk.fonts, aod: false }).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets"].includes(r.k)), r = pickOne(rows); if (!r) continue;
+        const v = r.t === "slider" ? r.min + Math.round((Math.random() * (r.max - r.min)) / r.step) * r.step : r.t === "pick" ? pickOne(r.o)[0] : r.t === "switch" ? Math.random() < 0.5 : r.t === "color" ? pickOne(["#ff0044", "#00ffaa", "#3355ff", r.none ? null : "#ffffff"]) : r.t === "font" ? pickOne(mk.fonts.list).id : r.t === "icon" ? pickOne(["heart", "bolt", "mosque", "sun"]) : r.t === "multi" ? r.o.filter(() => Math.random() < 0.3).map((o) => o[0]) : r.t === "text" ? pickOne(["İğş 42", "%", "°", "A\nB", "", "Çok uzun bir yazı"]) : null;
+        if (r.k === "curve") e.bend = v ? 5000 / v : 0; else if (r.k !== "x" && r.k !== "y") e[r.k] = v; }
+    }
+    try { await compare(P, names.join("+"), false); } catch (e) { results.push({ name: names.join("+"), error: e.message, P: JSON.stringify(P) }); log("FAIL " + names + " " + e.message); }
+  }
+} catch (e) { log("STOP " + e.message + "\n" + e.stack); }
+document.title = "done";
+</script>

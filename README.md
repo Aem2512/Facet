@@ -7,6 +7,7 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 ## Features
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
 - **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.
+- **Face maker**: build real faces on the phone, with your own fonts and pictures, hollow outlines, editable parts, shortcuts, and an always-on screen that lines up with Wake.
 - **Runs both kinds of face**: native ones (digits, rings, hands, complications) and Lua ones (LVGL, animations, touch, timers).
 - **3D band**: drag beside the screen to turn it, pinch to zoom, tilt the phone and it leans with you. Modelled on a real Smart Band 11, with woven or silicone straps, or a flat view.
 - **Always-on display**, waking up, long-press editing of a face's parts, and vibration.
@@ -23,4 +24,4 @@ Fonts, speed and rare functions can differ from the real band. The numbers under
 CI builds Facet as a module of [COUI17](https://github.com/TIANLI0/COUI17) (pinned by commit), signs it in a separate job and publishes it to Releases. `node tools/serve.mjs` runs the band alone in a browser.
 
 ## License
-GPL-3.0. Uses COUI17 (Apache-2.0), three.js, wasmoon, Lua and parts of band-face-viewer (MIT). Not connected to Xiaomi. Watch faces belong to their makers.
+GPL-3.0. Uses COUI17 (Apache-2.0), three.js, wasmoon, Lua and parts of band-face-viewer (MIT), Material Symbols (Apache-2.0) and fonts under the SIL Open Font License (`docs/fonts`). Not connected to Xiaomi. Watch faces belong to their makers.

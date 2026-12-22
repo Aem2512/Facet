@@ -43,6 +43,11 @@ if part == "home":
     button(); shot("aod", 3); button(); shot("wake", 3)
     swipe(60, 900, 330, 930, 300); shot("turned", 0.2); time.sleep(4)
     button(hold=True); shot("choose", 7); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
+elif part == "maker":
+    tab(1); shot("faces", 3); tap("Make"); shot("make", 14); tap("Bold"); shot("editor", 8)
+    at(0.5, 0.28); shot("time_selected", 4); tap("Font"); shot("font_group", 3); tap("Font", last=True); shot("fonts", 5); tap("Unbounded"); time.sleep(3); back(); shot("font_changed", 3)
+    tap("Always-On"); shot("aod", 4); tap("Outline"); shot("outline", 3); tap("Wake"); time.sleep(1); tap("All Parts"); tap("Face"); shot("checks", 5)
+    tap("Add"); tap("Weather"); shot("added", 5); tap("Try It"); shot("built", 12)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
