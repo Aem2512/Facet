@@ -243,6 +243,8 @@ fun SignInPage(my: MyBand, done: () -> Unit, back: () -> Unit) {
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            // without a fixed size, a page that measures itself by the screen's height gets 0 and stays empty
+                            layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                             setBackgroundColor(android.graphics.Color.WHITE)
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true

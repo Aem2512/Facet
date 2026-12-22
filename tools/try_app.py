@@ -69,7 +69,7 @@ elif part == "band2":
     tap("Enter the Key"); time.sleep(3); tap("32 digits and letters a to f"); time.sleep(1); sh("shell", "input", "text", "ff112233445566778899aabbccddeeff"); time.sleep(2); tap("Save"); shot("pending", 3)
     tap("Install Zoom Dial"); shot("wrong_key", 6); tap("My Band", last=True); time.sleep(3); tap("Sign In with Xiaomi"); shot("sign_in", 14)
 elif part == "signin":
-    tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); shot("s50", 18); at(0.5, 0.36); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
+    tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); tap("Email/Phone/Xiaomi Account"); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
