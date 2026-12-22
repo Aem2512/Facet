@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["home","faces","settings","inspect","store","maker","maker2","maker3","maker3vk","band","band2","signin"]') }}
+        part: ${{ fromJSON(inputs.parts || '["home","faces","settings","inspect","store","maker","maker2","maker3","maker3vk","band","band2","band7","signin"]') }}
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -52,9 +52,10 @@ jobs:
           "$BT/zipalign" -f 4 facet-release-unsigned.apk a.apk && "$BT/apksigner" sign --ks d.jks --ks-pass pass:android a.apk
           timeout 90 adb install a.apk
           case "${{ matrix.part }}" in band*)
-            javac -nowarn -d /tmp/link app/src/main/java/com/facet/band/link/{Wire,Keys,MiBand}.java test/java/com/facet/band/link/LinkTest.java
+            javac -nowarn -d /tmp/link app/src/main/java/com/facet/band/link/{Wire,Keys,MiBand,Curve,ZeppBand}.java test/java/com/facet/band/link/*.java
             mkdir -p shots; (java -cp /tmp/link com.facet.band.link.LinkTest serve 9333 00112233445566778899aabbccddeeff > shots/pretend.txt 2>&1 &)
-            adb shell setprop debug.facet.band 9333;;
+            (java -cp /tmp/link com.facet.band.link.Link7Test serve 9337 00112233445566778899aabbccddeeff > shots/pretend7.txt 2>&1 &)
+            if [ "${{ matrix.part }}" = band7 ]; then adb shell setprop debug.facet.band7 9337; else adb shell setprop debug.facet.band 9333; fi;;
           esac
           timeout 270 python3 tools/try_app.py ${{ matrix.part }}
       - if: always()

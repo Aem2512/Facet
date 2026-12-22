@@ -116,9 +116,12 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
     var typing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var forgetting by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<com.facet.band.link.MiBand.Face?>(null) }
+    var removing by remember { mutableStateOf<OnBand?>(null) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(host.resumed) { my.look() }
+    // whoever has a Band 7 gets the faces made for it
+    LaunchedEffect(my.paired) { if (my.paired.any { it.seven }) host.samples7() }
+    val bandOf = my.pending?.let { my.bandFor(it) }
     val allowed = remember(host.resumed, my.paired, asked) { my.allowed }
     val has = remember(my.keys, my.mac) { my.hasKey(my.mac) }
     val working = my.job is Job.Working
@@ -129,7 +132,8 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
                 item(key = "pending") {
                     GroupCard(Modifier.animateItem()) {
                         ArrowPreference(
-                            title = "Install ${f.name}", summary = if (my.ready) "On ${my.current?.short}" else "First set up your band below. Once.", enabled = my.ready && !working,
+                            title = "Install ${f.name}", enabled = bandOf != null && my.hasKey(bandOf.mac) && !working && allowed,
+                            summary = if (bandOf == null && allowed && my.paired.isNotEmpty()) "It's made for ${f.device.ifEmpty { "another band" }}, which isn't paired here." else if (bandOf != null && my.hasKey(bandOf.mac) && allowed) "On ${bandOf.short}" else "First set up your band below. Once.",
                             startAction = mark(COUIIcons.Send, 0xFF2F7DF6), onClick = { my.pending = null; my.install(f) }, cardListPosition = cardListPositionOf(0, 1),
                         )
                     }
@@ -144,7 +148,7 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
                         my.paired.isEmpty() -> ArrowPreference(title = "No Band Found", summary = "Pair it with this phone in Mi Fitness first, then tap here.", startAction = mark(COUIIcons.SearchDevice, 0xFF6B7280), onClick = { my.look() }, cardListPosition = cardListPositionOf(0, 1))
                         else -> my.paired.forEachIndexed { i, b ->
                             ArrowPreference(
-                                title = b.short, summary = if (b.works) null else "Not yet: Band 9, 10 and 11 work so far", statusText = if (b.mac == my.mac && b.works) "Selected" else null, enabled = b.works,
+                                title = b.short, summary = if (b.works) null else "Not yet: Band 7, 9, 10 and 11 work so far", statusText = if (b.mac == my.mac && b.works) "Selected" else null, enabled = b.works,
                                 startAction = mark(COUIIcons.Stopwatch, if (b.works) 0xFF18A999 else 0xFF6B7280), onClick = { my.choose(b) }, cardListPosition = cardListPositionOf(i, my.paired.size),
                             )
                         }
@@ -215,7 +219,7 @@ fun SignInPage(my: MyBand, done: () -> Unit, back: () -> Unit) {
             val r = withContext(Dispatchers.IO) { try { Result.success(Cloud.devices(c, agent) { my.note(it) }) } catch (e: Exception) { my.note("sign-in: ${e.javaClass.simpleName}"); Result.failure(e) } }
             clear()
             val l = r.getOrNull()
-            l?.forEach { d -> if (d.mac.isNotBlank()) my.saveKey(d.mac, d.key) }
+            l?.forEach { d -> if (d.mac.isNotBlank()) { my.saveKey(d.mac, d.key); my.saveName(d.mac, d.name) } }
             my.look()
             when {
                 l == null -> { status = if (r.exceptionOrNull() is Cloud.NoEntry) "Xiaomi didn't accept the sign-in. Try again." else "Xiaomi's service can't be reached. Try again later."; busy = false; round++ }

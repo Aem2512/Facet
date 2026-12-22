@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.facet.band.link.Keys
 import com.facet.band.link.MiBand
+import com.facet.band.link.ZeppBand
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.IOException
@@ -30,14 +31,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** A band paired with this phone. */
+/** A band paired with this phone, or known from the owner's account. */
 data class Paired(val name: String, val mac: String) {
     val short get() = name.removePrefix("Xiaomi ")
-    val works get() = WORKS.containsMatchIn(name)
+    /** The Band 7 is another kind: Zepp OS, over Bluetooth Low Energy. */
+    val seven get() = SEVEN.containsMatchIn(name)
+    val works get() = seven || SERIAL.containsMatchIn(name)
+    fun takes(f: Face) = f.device.endsWith(" 7") == seven
 
     companion object {
         val ANY = Regex("""\bBand (7|8|9|10|11)\b""", RegexOption.IGNORE_CASE)
-        private val WORKS = Regex("""Smart Band (9|10|11)( Pro)? [0-9A-Z]{4}$""")        // these speak Bluetooth serial
+        private val SERIAL = Regex("""Smart Band (9|10|11)( Pro)? [0-9A-Z]{4}$""")        // these speak Bluetooth serial
+        private val SEVEN = Regex("""Band 7(?! Pro)\b""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -49,6 +54,8 @@ sealed interface Job {
     data class Failed(override val face: Face?, val title: String, val help: String, val taken: Boolean, val key: Boolean) : Job
 }
 
+class OnBand(val id: String, val name: String, val current: Boolean, val removable: Boolean)
+
 /** The owner's real band: which one, its key, and sending faces to it. */
 class MyBand(private val app: Context) {
     var paired by mutableStateOf(emptyList<Paired>())
@@ -56,7 +63,8 @@ class MyBand(private val app: Context) {
     var keys by mutableStateOf(0)                       // counts changes of the saved keys
     var job by mutableStateOf<Job?>(null)
     var info by mutableStateOf<MiBand.Info?>(null)
-    var faces by mutableStateOf<List<MiBand.Face>?>(null)
+    var faces by mutableStateOf<List<OnBand>?>(null)
+    var library: () -> List<Face> = { emptyList() }     // names for the numbers a Band 7 gives
     var pending by mutableStateOf<Face?>(null)          // waits until the band is set up
     private val main = Handler(Looper.getMainLooper())
     private val lines = ArrayDeque<String>()
@@ -68,7 +76,7 @@ class MyBand(private val app: Context) {
     val current: Paired? get() = paired.firstOrNull { it.mac == mac && it.works }
     val ready get() = allowed && current != null && hasKey(mac)
     private val adapter get() = app.getSystemService(BluetoothManager::class.java)?.adapter
-    val bluetoothOn get() = pretend != null || try { adapter?.isEnabled == true } catch (_: SecurityException) { false }
+    val bluetoothOn get() = pretend != null || pretend7 != null || try { adapter?.isEnabled == true } catch (_: SecurityException) { false }
 
     /** Reads the phone's paired bands again. */
     fun look() {
@@ -77,10 +85,17 @@ class MyBand(private val app: Context) {
         } catch (_: SecurityException) {
             emptyList()
         }
-        paired = (l + listOfNotNull(pretend?.let { Paired("Xiaomi Smart Band 11 TEST", "00:00:00:00:00:00") })).sortedByDescending { it.works }
-        if (paired.none { it.mac == mac && it.works }) paired.firstOrNull { it.works }?.let { choose(it) }
+        // a Band 7 isn't always in the phone's own list; the account names it too
+        val known = names().let { o -> o.keys().asSequence().map { Paired(o.getString(it), it) }.filter { b -> b.seven && l.none { it.mac.equals(b.mac, true) } }.toList() }
+        paired = (l + (if (allowed) known else emptyList()) + listOfNotNull(pretend?.let { Paired("Xiaomi Smart Band 11 TEST", "00:00:00:00:00:00") }, pretend7?.let { Paired("Xiaomi Smart Band 7", "00:00:00:00:00:07") })).sortedByDescending { it.works }
+        if (paired.none { it.mac == mac && it.works }) (paired.firstOrNull { it.works && hasKey(it.mac) } ?: paired.firstOrNull { it.works })?.let { choose(it) }
     }
     fun choose(b: Paired) { if (mac != b.mac) { mac = b.mac; info = null; faces = null; Prefs.set(app, "bandMac", b.mac) } }
+
+    private fun names() = try { JSONObject(Prefs.str(app, "bandNames", "{}")) } catch (_: Exception) { JSONObject() }
+    fun saveName(m: String, name: String) = Prefs.set(app, "bandNames", names().put(m, name.take(60)).toString())
+    /** The band a face is for: the selected one, or another one that takes it. */
+    fun bandFor(f: Face): Paired? = current?.takeIf { it.takes(f) } ?: paired.filter { it.works && it.takes(f) }.let { l -> l.firstOrNull { hasKey(it.mac) } ?: l.firstOrNull() }
 
     // ------------------------------------------------------------------ keys: encrypted with one that never leaves the phone's key store
     private fun lock(): SecretKey {
@@ -109,17 +124,44 @@ class MyBand(private val app: Context) {
     } catch (_: Exception) {
         null
     }
-    fun forget() { Prefs.set(app, "bandKeys", "{}"); info = null; faces = null; keys++ }
+    fun forget() { Prefs.set(app, "bandKeys", "{}"); Prefs.set(app, "bandNames", "{}"); info = null; faces = null; keys++ }
 
     // ------------------------------------------------------------------ talking
     fun note(s: String) { synchronized(lines) { lines.addLast(s); while (lines.size > 300) lines.removeFirst() } }
     /** For the owner to copy when something doesn't work. Holds no keys, addresses or serial numbers. */
     fun log() = synchronized(lines) { "Facet ${app.packageManager.getPackageInfo(app.packageName, 0).versionName}, Android ${Build.VERSION.SDK_INT}, ${current?.name?.dropLast(5)}\n" + lines.joinToString("\n") }
 
-    fun install(f: Face) = talk(f) { m, id ->
-        m.install(Library.file(app, f.id).readBytes()) { p -> post(id) { job = Job.Working(f, if (p >= 99) "Installing…" else "Sending…", p) } }
-        val l = m.faces()
-        post(id) { faces = l ?: faces; job = Job.Done(f) }
+    /** What both kinds of band can do. */
+    private interface Link { fun install(b: ByteArray, id: String, p: MiBand.Progress); fun info(): MiBand.Info?; fun faces(): List<OnBand>?; fun use(id: String); fun remove(id: String) }
+    private class Serial(val m: MiBand) : Link {
+        override fun install(b: ByteArray, id: String, p: MiBand.Progress) = m.install(b, p)
+        override fun info(): MiBand.Info? = m.info()
+        override fun faces() = m.faces()?.map { OnBand(it.id, it.name, it.current, it.removable) }
+        override fun use(id: String) { m.use(id) }
+        override fun remove(id: String) { m.remove(id) }
+    }
+    private inner class Seven(val z: ZeppBand) : Link {
+        override fun install(b: ByteArray, id: String, p: MiBand.Progress) { z.install(b, p); id.toIntOrNull()?.let { try { if (!z.use(it)) note("not shown by itself") } catch (e: IOException) { note("not shown: ${e.message}") } } }
+        override fun info(): MiBand.Info? = null
+        override fun faces(): List<OnBand>? {
+            val l = z.faces() ?: return null
+            val now = z.current()
+            val named = library().filter { it.device.endsWith(" 7") }.associate { it.faceId to it.name }
+            return l.map { val n = Integer.toUnsignedString(it); OnBand(n, named[n] ?: if (it in 0x2c00..0x2fff) "Built-in face" else "Face $n", it == now, false) }
+        }
+        override fun use(id: String) { z.use(Integer.parseUnsignedInt(id)) }
+        override fun remove(id: String) { }
+    }
+
+    fun install(f: Face) {
+        val b = bandFor(f)
+        if (b == null || !hasKey(b.mac)) { pending = f; b?.let { choose(it) }; return }
+        choose(b)
+        talk(f) { m, id ->
+            m.install(Library.file(app, f.id).readBytes(), f.faceId) { p -> post(id) { job = Job.Working(f, if (p >= 99) "Installing…" else "Sending…", p) } }
+            val l = try { m.faces() } catch (_: IOException) { null }
+            post(id) { faces = l ?: faces; job = Job.Done(f) }
+        }
     }
     fun refresh() = talk(null) { m, id -> val i = m.info(); val l = m.faces(); post(id) { info = i; faces = l.orEmpty(); job = null } }
     fun use(x: String) = talk(null) { m, id -> m.use(x); val l = m.faces(); post(id) { faces = l ?: faces; job = null } }
@@ -134,22 +176,24 @@ class MyBand(private val app: Context) {
 
     private fun post(id: Int, f: () -> Unit) { main.post { if (id == turn) f() } }
 
-    private fun talk(face: Face?, what: (MiBand, Int) -> Unit) {
+    private fun talk(face: Face?, what: (Link, Int) -> Unit) {
         if (job is Job.Working) return
         val band = current ?: return
         val id = ++turn
         stopped = false
         job = Job.Working(face, "Connecting…", null)
-        note("--- ${if (face == null) "ask" else "install"}")
+        note("--- ${if (face == null) "ask" else "install"}, ${if (band.seven) "Band 7" else "serial"}")
         Thread {
             var wire: Wire? = null
             try {
                 val key = key(band.mac) ?: throw Problem("The key can't be read", "Sign in or enter it again.", key = true)
-                wire = connect(band)
-                open = wire
-                MiBand(wire.input, wire.output, key) { note(it) }.use { m ->
-                    m.open(Build.MODEL, Build.VERSION.SDK_INT)
-                    what(m, id)
+                if (band.seven) { seven(band, key) { z -> what(Seven(z), id) } } else {
+                    wire = connect(band)
+                    open = wire
+                    MiBand(wire.input, wire.output, key) { note(it) }.use { m ->
+                        m.open(Build.MODEL, Build.VERSION.SDK_INT)
+                        what(Serial(m), id)
+                    }
                 }
             } catch (e: Exception) {
                 note("${e.javaClass.simpleName} ${if (e is MiBand.Trouble) "${e.why}: ${e.message}" else if (e is Problem) e.title else ""}")
@@ -163,6 +207,47 @@ class MyBand(private val app: Context) {
 
     private class Problem(val title: String, val help: String, val taken: Boolean = false, val key: Boolean = false) : Exception(title)
     private class Wire(val input: InputStream, val output: OutputStream, private val end: Closeable) : Closeable { override fun close() = end.close() }
+
+    /** Talks to a Band 7: over the radio, or to the pretend one of the emulator check. */
+    private fun seven(b: Paired, key: ByteArray, what: (ZeppBand) -> Unit) {
+        pretend7?.let { port ->
+            java.net.Socket("10.0.2.2", port).use { s ->
+                val o = java.io.DataOutputStream(s.getOutputStream()); val i = java.io.DataInputStream(s.getInputStream())
+                val z = ZeppBand(object : ZeppBand.Radio { override fun send(where: Int, packet: ByteArray) = synchronized(o) { o.writeInt(where); o.writeInt(packet.size); o.write(packet); o.flush() }; override fun room() = 244 }, key) { note(it) }
+                Thread { try { while (true) { val w = i.readInt(); val p = ByteArray(i.readInt()); i.readFully(p); z.got(w, p) } } catch (_: IOException) { z.lost("closed") } }.start()
+                open = s
+                z.open()
+                what(z)
+            }
+            return
+        }
+        val a = adapter
+        if (!allowed) throw Problem("Facet may not use Bluetooth", "Allow Nearby devices for Facet and try again.")
+        if (a == null || !bluetoothOn) throw Problem("Bluetooth is off", "Turn it on and try again.")
+        var last: IOException? = null
+        for (n in 0..2) {
+            val r = BleRadio(app) { note(it) }
+            val z = ZeppBand(r, key) { note(it) }
+            r.band = z
+            open = r
+            try {
+                // bands use an address of the "random" kind when its first two bits are set
+                val random = b.mac.take(2).toIntOrNull(16)?.let { it and 0xc0 == 0xc0 } == true
+                val d = if (Build.VERSION.SDK_INT >= 33 && n > 0 && random) a.getRemoteLeDevice(b.mac, android.bluetooth.BluetoothDevice.ADDRESS_TYPE_RANDOM) else a.getRemoteDevice(b.mac)
+                try { r.connect(d) } catch (e: IOException) { note("radio: ${e.message}"); last = e; if (stopped) throw e; Thread.sleep(700); continue }
+                z.open()
+                r.grow()
+                what(z)
+                return
+            } catch (_: SecurityException) {
+                throw Problem("Facet may not use Bluetooth", "Allow Nearby devices for Facet and try again.")
+            } finally {
+                r.close()
+            }
+        }
+        if (stopped && last != null) throw last
+        throw Problem("The band can't be reached", "Keep it next to the phone. $TAKEN", taken = true)
+    }
 
     private fun connect(b: Paired): Wire {
         pretend?.let { p -> val s = java.net.Socket("10.0.2.2", p); return Wire(s.getInputStream(), s.getOutputStream(), s) }
@@ -198,7 +283,7 @@ class MyBand(private val app: Context) {
             MiBand.Why.BUSY -> Job.Failed(f, "The band is busy", "Go back to its watch face and try again.", false, false)
             MiBand.Why.LOW_BATTERY -> Job.Failed(f, "The band's battery is low", "Charge it a little first.", false, false)
             MiBand.Why.FULL, MiBand.Why.TOO_MANY -> Job.Failed(f, "The band is full", "Remove a face from it first, under My Band.", false, false)
-            MiBand.Why.NOT_A_FACE -> Job.Failed(f, "This file can't be installed", "It isn't in the format of Band 9, 10 and 11.", false, false)
+            MiBand.Why.NOT_A_FACE -> Job.Failed(f, "This file can't be installed", "It isn't in this band's format.", false, false)
             MiBand.Why.REFUSED -> Job.Failed(f, "The band refused it", e.message.orEmpty(), false, false)
             MiBand.Why.BROKEN -> Job.Failed(f, "The band couldn't install it", "It may be made for another model.", false, false)
         }
@@ -213,9 +298,10 @@ class MyBand(private val app: Context) {
      * For the emulator check only: the port of a pretend band on the computer that runs the emulator (10.0.2.2 is that computer
      * from inside, and nothing on a phone). Only adb can set it.
      */
-    private val pretend: Int? by lazy {
-        try { Runtime.getRuntime().exec(arrayOf("getprop", "debug.facet.band")).inputStream.bufferedReader().use { it.readText() }.trim().toIntOrNull()?.takeIf { Build.HARDWARE == "ranchu" } } catch (_: Exception) { null }
-    }
+    private val pretend: Int? by lazy { port("debug.facet.band") }
+    private val pretend7: Int? by lazy { port("debug.facet.band7") }
+    private fun port(name: String): Int? =
+        try { Runtime.getRuntime().exec(arrayOf("getprop", name)).inputStream.bufferedReader().use { it.readText() }.trim().toIntOrNull()?.takeIf { Build.HARDWARE == "ranchu" } } catch (_: Exception) { null }
 
     companion object {
         private val SERIAL = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")

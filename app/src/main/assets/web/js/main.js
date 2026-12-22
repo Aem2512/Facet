@@ -1,6 +1,7 @@
 // Ties the page together. The app calls window.Facet.*; answers go back through FacetHost.post().
 import * as THREE from "three";
-import { Sim, parseFace, previewCanvas } from "./sim.js";
+import { Sim, readFace, previewCanvas } from "./sim.js";
+import { decodeTga, pictureInfo } from "./zepp/tga.js";
 import { Stage } from "./scene.js";
 import { Maker } from "./maker/maker.js";
 
@@ -89,7 +90,7 @@ canvas.addEventListener("pointermove", (e) => {
   if (mode === "pinch" && fingers.size === 2) { const [a, b] = [...fingers.values()]; stage.zoom.to = Math.max(0.6, Math.min(3.2, Math.hypot(a.x - b.x, a.y - b.y) / pinch)); return; }
   if (mode === "face") {
     // native faces have nothing to drag, so a drag turns the band there too
-    if (!sim.lua && movedFar > 14 && sim.state === "ON" && !sim.edit) { sim.pointer("cancel", 0, 0); mode = "turn"; return; }
+    if (!sim.lua && !sim.zepp && movedFar > 14 && sim.state === "ON" && !sim.edit) { sim.pointer("cancel", 0, 0); mode = "turn"; return; }
     const p = stage.pick(x, y, true); if (p) sim.pointer("move", p.x, p.y);
   } else if (mode === "turn" && !flat) { stage.drag(dx, dy); vx = vx * 0.6 + dx * 0.4; }
 });
@@ -130,7 +131,7 @@ function info(face, key) {
   const p = previewCanvas(face);
   let pv = null;
   if (p) { const w = Math.min(p.width, 336), c = document.createElement("canvas"); c.width = w; c.height = Math.round((p.height * w) / p.width); c.getContext("2d").drawImage(p, 0, 0, c.width, c.height); pv = b64(c); }
-  return { id: key, faceId: face.id, title: face.title, device: face.device.name, w: face.device.w, h: face.device.h, r: face.device.r, lua: !!face.main,
+  return { id: key, faceId: face.id, title: face.title, device: face.device.name, w: face.device.w, h: face.device.h, r: face.device.r, lua: !!face.main || !!face.zepp,
     aod: face.hasAod, slots: face.slots.size, files: face.files.size, pics: face.images.size + face.lists.size, bytes: face.size, preview: pv };
 }
 const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error("The face file could not be read."); return r.arrayBuffer(); };
@@ -150,7 +151,7 @@ window.Facet = {
   mkCheck() { if (!maker.P) return; maker.build().then((r) => r.checks, () => maker.check()).then((list) => post({ type: "mkcheck", list })); },
   mkBuild() { if (!maker.P) return; const P = maker.P; maker.save(true); maker.build().then((r) => post({ type: "mkbuilt", id: P.id, name: P.name, face: P.face, checks: r.checks, data: b64bytes(r.bytes) })).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
   /** Reads a face without running it (for the library). */
-  async inspect(url, key) { try { post({ type: "info", ok: true, ...info(parseFace(await get(url)), key) }); } catch (e) { post({ type: "info", ok: false, id: key, error: e.message }); } },
+  async inspect(url, key) { try { post({ type: "info", ok: true, ...info(await readFace(await get(url)), key) }); } catch (e) { post({ type: "info", ok: false, id: key, error: e.message }); } },
   async open(url, key, quick) {
     const n = ++opening;
     try {
@@ -160,7 +161,7 @@ window.Facet = {
         if (!swap()) return;
         topics.clear(); newScreen(); stage.on.to = 1; lastTint = 0;
         sim.frame(performance.now()); compose(performance.now()); measureTint(performance.now());
-        post({ type: "opened", id: key, slots: sim.slotsInfo(), aod: sim.face.hasAod, lua: !!sim.lua, title: sim.face.title });
+        post({ type: "opened", id: key, slots: sim.slotsInfo(), aod: sim.face.hasAod, lua: !!sim.lua || !!sim.zepp, title: sim.face.title });
         setTimeout(() => n === opening && this.thumb(key), 1500);
       };
       if (quick || !stage.model) { go(); stage.ry.jump(quick ? 0 : -1.15); stage.rx.jump(quick ? 0 : 0.35); stage.ry.to = stage.rx.to = 0; stage.ry.w = stage.rx.w = 3.4; }
@@ -184,13 +185,18 @@ window.Facet = {
   slot(ref, i) { sim.setSlot(ref, i); sim.force = true; post({ type: "slots", slots: sim.slotsInfo() }); },
   restart() { if (sim.face && this.lastOpen) this.open(...this.lastOpen); },
   clear(key) { sim.clearStorage(key); },
-  stats(on) { wantStats = on; }, eval(src) { post({ type: "log", level: "print", msg: "> " + src }); if (sim.lua) { const r = sim.lua.eval(src); post({ type: "log", level: "result", msg: String(r) }); } else post({ type: "log", level: "warn", msg: "This face has no Lua script." }); },
-  files() { const f = sim.face; if (!f) return; post({ type: "files", main: f.main, files: [...f.files].map(([name, b]) => ({ name, size: b.length }))
-    .sort((a, b) => /\.lua$/.test(b.name) - /\.lua$/.test(a.name) || a.name.localeCompare(b.name, "en", { numeric: true })) }); },
+  stats(on) { wantStats = on; }, eval(src) { post({ type: "log", level: "print", msg: "> " + src }); if (sim.lua) { const r = sim.lua.eval(src); post({ type: "log", level: "result", msg: String(r) }); } else post({ type: "log", level: "warn", msg: sim.zepp ? "Only Lua faces take commands here." : "This face has no Lua script." }); },
+  files() { const f = sim.face; if (!f) return; post({ type: "files", main: f.zepp ? f.scriptName : f.main, files: [...f.files].map(([name, b]) => ({ name, size: b.length }))
+    .sort((a, b) => /\.(lua|js)$/.test(b.name) - /\.(lua|js)$/.test(a.name) || a.name.localeCompare(b.name, "en", { numeric: true })) }); },
   file(name) {
     const b = sim.face && sim.face.files.get(name);
     if (!b) return;
-    if (/\.(lua|json|txt|md|xml|csv|cfg|ini)$/i.test(name)) { post({ type: "file", name, text: new TextDecoder().decode(b.subarray(0, 400000)) }); return; }
+    if (/\.(lua|js|json|txt|md|xml|csv|cfg|ini)$/i.test(name)) { post({ type: "file", name, text: new TextDecoder().decode(b.subarray(0, 400000)) }); return; }
+    if (sim.face.zepp) {
+      const i = pictureInfo(b), show = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")); post({ type: "file", name, png: b64(c), w, h }); };
+      if (i && i.kind === "png") { createImageBitmap(new Blob([b])).then((x) => show(x.width, x.height, (g) => g.drawImage(x, 0, 0)), () => post({ type: "file", name, text: `${b.length} bytes` })); return; }
+      if (i) { const d = decodeTga(b); show(d.w, d.h, (g) => g.putImageData(new ImageData(d.rgba, d.w, d.h), 0, 0)); return; }
+    }
     const a = sim.lua && sim.lua.assets, e = a && a.image(name);
     if (!e) { post({ type: "file", name, text: `${b.length} bytes` }); return; }
     Promise.resolve(a.decode(e)).then(() => { const c = document.createElement("canvas"); c.width = e.w; c.height = e.h; c.getContext("2d").drawImage(e.bmp, 0, 0); post({ type: "file", name, png: b64(c), w: e.w, h: e.h }); });

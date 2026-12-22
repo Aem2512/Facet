@@ -10,7 +10,8 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
 - **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.
 - **Face maker**: build real faces on the phone, with your own fonts and pictures, hollow outlines, editable parts, shortcuts, and an always-on screen that lines up with Wake.
-- **Install on Band**: sends a face to a paired Smart Band 9, 10 or 11 over Bluetooth, and lists or removes the faces on it. Needs the band's pairing key: sign in once on Xiaomi's page, or enter it.
+- **Smart Band 7** faces (Zepp OS) run too, in a sandbox of their own.
+- **Install on Band**: sends a face to a paired Smart Band 7, 9, 10 or 11 over Bluetooth, and lists or removes the faces on it. Needs the band's pairing key: sign in once on Xiaomi's page, or enter it.
 - **Runs both kinds of face**: native ones (digits, rings, hands, complications) and Lua ones (LVGL, animations, touch, timers).
 - **3D band**: drag beside the screen to turn it, pinch to zoom, tilt the phone and it leans with you. Modelled on a real Smart Band 11, with woven or silicone straps, or a flat view.
 - **Always-on display**, waking up, long-press editing of a face's parts, and vibration.
@@ -27,4 +28,4 @@ Fonts, speed and rare functions can differ from the real band. The numbers under
 CI builds Facet as a module of [COUI17](https://github.com/TIANLI0/COUI17) (pinned by commit), signs it in a separate job and publishes it to Releases. `node tools/serve.mjs` runs the band alone in a browser.
 
 ## License
-GPL-3.0; the code that talks to the band (`app/src/main/java/com/facet/band/link`) is AGPL-3.0-or-later. That protocol was worked out by the people of [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) and [AstroBox](https://github.com/AstralSightStudios/AstroBox-NG), the key service by [huami-token](https://codeberg.org/argrento/huami-token). Uses COUI17 (Apache-2.0), three.js, wasmoon, Lua and parts of band-face-viewer (MIT), Material Symbols (Apache-2.0) and fonts under the SIL Open Font License (`docs/fonts`). Not connected to Xiaomi. Watch faces belong to their makers.
+GPL-3.0; the code that talks to the band (`app/src/main/java/com/facet/band/link`) is AGPL-3.0-or-later. That protocol was worked out by the people of [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) and [AstroBox](https://github.com/AstralSightStudios/AstroBox-NG), the key service by [huami-token](https://codeberg.org/argrento/huami-token). Uses COUI17 (Apache-2.0), three.js, wasmoon, Lua and parts of band-face-viewer (MIT); how Zepp OS behaves was learned from [ZeppPlayer](https://github.com/melianmiko/ZeppPlayer) and [zmake](https://github.com/melianmiko/zmake) by melianmiko (GPL-3.0), Material Symbols (Apache-2.0) and fonts under the SIL Open Font License (`docs/fonts`). Not connected to Xiaomi. Watch faces belong to their makers.

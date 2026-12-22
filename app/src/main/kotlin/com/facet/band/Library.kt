@@ -97,6 +97,7 @@ object Library {
             return
         }
         if (b.size > 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && depth < 3) {
+            if (band7(b)) { out += name to b; return }
             ZipInputStream(ByteArrayInputStream(b)).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
@@ -118,6 +119,17 @@ object Library {
         // a face wrapped in a small header of its own
         val at = (1 until minOf(b.size - 256, 65536).coerceAtLeast(1)).firstOrNull { starts(b, it, MAGIC) }
         if (at != null) out += name to b.copyOfRange(at, b.size)
+    }
+
+    /** The zip of a Band 7 face: app.json that names a watch face, at the top. */
+    private fun band7(b: ByteArray): Boolean = try {
+        ZipInputStream(ByteArrayInputStream(b)).use { z ->
+            var n = 0
+            generateSequence { z.nextEntry }.firstOrNull { it.name == "app.json" || ++n > MAX_ENTRIES }?.takeIf { it.name == "app.json" }
+                ?.let { JSONObject(limited(z, 1 shl 20).toString(Charsets.UTF_8).removePrefix("\uFEFF")).optJSONObject("app")?.optString("appType") == "watchface" } ?: false
+        }
+    } catch (_: Exception) {
+        false
     }
 
     private fun starts(b: ByteArray, at: Int, m: ByteArray): Boolean = b.size >= at + m.size && m.indices.all { b[at + it] == m[it] }

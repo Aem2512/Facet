@@ -88,6 +88,16 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    /** The same faces for the Band 7, for owners of one. */
+    fun samples7() {
+        if (Prefs.on(this, "samples7", false)) return
+        Prefs.set(this, "samples7", true)
+        Thread {
+            val list = (assets.list("faces7") ?: emptyArray()).mapNotNull { n -> try { n to assets.open("faces7/$n").use { it.readBytes() } } catch (_: Exception) { null } }
+            runOnUiThread { enqueue(list, false) }
+        }.start()
+    }
+
     private fun take(i: Intent?) {
         if (i == null) return
         val uris = when (i.action) {

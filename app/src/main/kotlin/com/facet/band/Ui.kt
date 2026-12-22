@@ -175,6 +175,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     LaunchedEffect(Unit) {
         if (band.maker.state == null) band.maker.tidy()
         band.maker.load()
+        band.mine.library = { band.faces }
         band.maker.openNew = { id -> if (band.maker.open(id)) sub = Sub.Maker }
         // a finished face goes straight onto the band
         band.maker.built = { f -> sub = null; tab = Tab.Band; band.open(f.id); band.say(band.maker.checks?.firstOrNull { !it.ok }?.msg ?: "Built and in your Library", 5000) }
@@ -200,7 +201,8 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     /** Sends a face to the real band, after setting that up if needed. */
     fun install(f: Face) {
         band.mine.look()
-        if (band.mine.ready) band.mine.install(f) else { band.mine.pending = f; sub = Sub.MyBand }
+        val b = band.mine.bandFor(f)
+        if (band.mine.allowed && b != null && band.mine.hasKey(b.mac)) band.mine.install(f) else { band.mine.pending = f; if (b != null) band.mine.choose(b); sub = Sub.MyBand }
     }
     fun run(a: Act) {
         when (a) {

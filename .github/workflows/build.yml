@@ -35,8 +35,9 @@ jobs:
 
       - name: Test talking to a band
         run: |
-          javac -nowarn -d /tmp/link app/src/main/java/com/facet/band/link/{Wire,Keys,MiBand}.java test/java/com/facet/band/link/LinkTest.java
+          javac -nowarn -d /tmp/link app/src/main/java/com/facet/band/link/{Wire,Keys,MiBand,Curve,ZeppBand}.java test/java/com/facet/band/link/*.java
           timeout 60 java -cp /tmp/link com.facet.band.link.LinkTest app/src/main/assets/faces/*.bin
+          timeout 60 java -cp /tmp/link com.facet.band.link.Link7Test app/src/main/assets/faces7/*.bin
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3

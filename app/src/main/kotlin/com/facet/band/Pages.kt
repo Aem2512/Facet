@@ -741,6 +741,7 @@ fun LicensesPage(back: () -> Unit) {
             item { Note("Maker fonts: 31 open fonts, each under the SIL Open Font License 1.1 (Google Fonts and DSEG by keshikan). Their licenses are in the app's source.") }
             item { Note("Material Symbols by Google (Apache-2.0): the maker's icons.") }
             item { Note("Talking to the band: worked out by the people of Gadgetbridge (AGPL-3.0), AstroBox (AGPL-3.0) and huami-token (MIT). Facet's own code for it is under the AGPL-3.0.") }
+            item { Note("Smart Band 7 faces: how Zepp OS behaves was learned from ZeppPlayer and zmake by melianmiko (GPL-3.0).") }
             item { Note("band-face-viewer by hassan-xsf (MIT): its LVGL model was the starting point of Facet's.") }
             item { Note("Store faces: Hassan Shakil (MIT) and Emre (GPL-3.0). Each face names its maker and license.") }
             item { Note("Xiaomi, Mi Band and ColorOS are trademarks of their owners. Facet has no connection to them. Watch faces belong to the people who made them.") }

@@ -3,6 +3,11 @@ import { parseFace, KIND } from "./face.js";
 import { toCanvas, FONT } from "./draw.js";
 import { NativeScreen } from "./native.js";
 import { LuaFace } from "./lua.js";
+import { isZip, readZepp } from "./zepp/face.js";
+import { ZeppFace } from "./zepp/screen.js";
+
+/** Any face this app knows: Band 8 to 11 files, or the zip of a Band 7 face. */
+export const readFace = async (buf) => (isZip(buf) ? readZepp(buf) : parseFace(buf));
 
 export const DEFAULTS = { battery: 82, charging: 0, steps: 6240, stepGoal: 8000, heart: 72, calories: 312, calGoal: 500, spo2: 98, stress: 28,
   sleep: 84, stand: 8, standGoal: 12, distance: 4200, weather: 0, temp: 19, tempMax: 23, tempMin: 12, humidity: 54, uv: 4, aqi: 38, wind: 3,
@@ -92,7 +97,7 @@ export class Sim {
       systemSensorFusionAltitude: v.altitude, systemAlarmHour: v.alarmH, systemAlarmMinute: v.alarmM };
     return D[k];
   }
-  setValues(o) { Object.assign(this.values, o); this.rev++; }
+  setValues(o) { Object.assign(this.values, o); this.rev++; if (this.zepp) this.zepp.values(); }
   ver() { return Math.floor(this.now() / 1000) + ":" + this.rev; }
 
   // ------------------------------------------------------------------ storage of the face (its /data files, slot choices)
@@ -100,7 +105,7 @@ export class Sim {
   load(p) { try { const s = localStorage.getItem(this.key(p)); return s === null ? undefined : s; } catch { return undefined; } }
   store(p, s) { try { if (s === null) localStorage.removeItem(this.key(p)); else if (s.length < 2e6) localStorage.setItem(this.key(p), s); } catch { this.log("warn", "The face's storage is full."); } }
   slot(ref) { return +(this.load("slot:" + ref) || 0); }
-  setSlot(ref, i) { this.store("slot:" + ref, String(i)); if (this.native) this.native.key = null; if (this.aod) this.aod.key = null; }
+  setSlot(ref, i) { if (this.zepp) { this.zepp.slot(ref, i); return; } this.store("slot:" + ref, String(i)); if (this.native) this.native.key = null; if (this.aod) this.aod.key = null; }
   clearStorage(key) { try { for (const k of Object.keys(localStorage)) if (k.startsWith(`f:${key}:`)) localStorage.removeItem(k); } catch { /* nothing stored */ } }
 
   log(level, msg) {
@@ -113,25 +118,35 @@ export class Sim {
   // ------------------------------------------------------------------ faces
   async open(buf, key) {
     const token = ++this.token;
-    const face = parseFace(buf);
+    const face = await readFace(buf);
+    if (token !== this.token) return null;
     face.key = key;
-    const next = { face, lua: null, native: null, aod: null };
+    const next = { face, lua: null, native: null, aod: null, zepp: null };
     const io = { log: (l, m) => token === this.token && this.log(l, m), data: (n) => this.data(n), now: () => this.now(), source: (s) => this.source(s), smooth: (a, b, c) => this.smooth(a, b, c),
       load: (p) => this.load(p), store: (p, s) => this.store(p, s), slot: (r) => this.slot(r), longpress: (used) => { if (!used) this.longPress(); this.usedLong = used; },
+      values: () => this.values, speed: () => this.speed, opens: (name) => this.post({ type: "opens", name, code: 0 }),
       vibrate: (k) => this.post({ type: "vibrate", kind: k }), topic: (n) => this.post({ type: "topic", name: n }) };
-    const prevFace = this.face, prevLua = this.lua;
+    const prevFace = this.face, prevLua = this.lua, prevZepp = this.zepp;
+    if (face.zepp) {
+      // its storage is read under its own name, before it becomes the open face
+      const at = (p) => `f:${key}:${p}`;
+      next.zepp = await ZeppFace.create(face, { ...io, load: (p) => { try { return localStorage.getItem(at(p)) || undefined; } catch { return undefined; } }, store: (p, s) => { try { localStorage.setItem(at(p), s); } catch { /* full */ } }, log: (l, m) => (this.zepp === next.zepp || token === this.token) && this.log(l, m) });
+      next.zepp.onSlots = () => this.zepp === next.zepp && this.post({ type: "slots", slots: this.slotsInfo() });
+      if (token !== this.token) { next.zepp.close(); return null; }
+    }
     if (face.main) {
       if (typeof WebAssembly !== "object") throw new Error("This phone's WebView can't run Lua faces.");
       next.lua = await LuaFace.create(face, io);
       if (token !== this.token) { next.lua.close(); return null; }
     }
-    next.native = new NativeScreen(face, 0, io);
-    if (face.hasAod) next.aod = new NativeScreen(face, 1, io);
+    if (!face.zepp) next.native = new NativeScreen(face, 0, io);
+    if (face.hasAod && !face.zepp) next.aod = new NativeScreen(face, 1, io);
     return () => {                                                     // the scene calls this when the band is turned away
-      if (token !== this.token) { if (next.lua) next.lua.close(); return false; }
+      if (token !== this.token) { if (next.lua) next.lua.close(); if (next.zepp) next.zepp.close(); return false; }
       if (prevLua) prevLua.close();
+      if (prevZepp) prevZepp.close();
       if (prevFace && this.native) this.native.close();
-      this.logs.clear(); this.prints = 0; this.lastOver = 0;
+      if (!next.zepp) { this.logs.clear(); this.prints = 0; } this.lastOver = 0;
       Object.assign(this, next);
       this.canvas.width = face.device.w; this.canvas.height = face.device.h;
       this.g.fillStyle = "#000"; this.g.fillRect(0, 0, face.device.w, face.device.h);
@@ -148,6 +163,7 @@ export class Sim {
     if (s === this.state || !this.face) return;
     const prev = this.state;
     this.state = s;
+    if (this.zepp) this.zepp.screen(s);
     if (prev === "ON") this.sleptAt = performance.now();
     if (this.lua) {
       this.lua.screen(prev, s);
@@ -166,6 +182,7 @@ export class Sim {
     if (!this.face) return;
     if (this.state !== "ON") { if (kind === "up") this.setState("ON"); return; }
     const now = performance.now();
+    if (this.zepp && !this.edit) this.zepp.pointer(kind === "cancel" ? "cancel" : kind, x, y);
     if (this.lua && !this.edit) { this.lua.pointer(kind, x, y, now); if (kind === "down") { this.lpSent = false; } return; }
     if (kind === "down") { this.down = { x, y, t: now }; clearTimeout(this.lp); this.lp = setTimeout(() => { if (this.down) { this.down = null; this.longPress(); } }, 450); }
     else if (kind === "move") { if (this.down && Math.hypot(x - this.down.x, y - this.down.y) > 12) { this.down = null; clearTimeout(this.lp); } }
@@ -187,6 +204,7 @@ export class Sim {
   }
   slotsInfo() {
     if (!this.face) return [];
+    if (this.zepp) return this.zepp.slotsInfo();
     return [...this.face.slots].map(([ref, s]) => ({ ref, sel: Math.min(this.slot(ref), s.options.length - 1),
       options: s.options.map((o) => { const a = this.face.actions.get(o), n = a && this.face.names.get(a.name); return n ? n[0] : "Option"; }) }));
   }
@@ -199,6 +217,8 @@ export class Sim {
     const force = this.force; this.force = false;
     if (this.state === "OFF") {
       if (force) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#000"; g.fillRect(0, 0, this.canvas.width, this.canvas.height); r = { pics: 0, px: 0 }; }
+    } else if (this.zepp && (this.state === "ON" || this.face.hasAod)) {
+      r = this.zepp.frame(g, force, this.marks);
     } else if (this.state === "AOD") {
       if (this.aod) r = this.aod.render(g, t, force);
       else r = this.systemAod(g, force);
@@ -246,7 +266,7 @@ export class Sim {
     if (s.draws) this.lastOver = +(s.px / s.draws / area).toFixed(2);          // a resting face keeps its last real value
     this.stats = { frames: 0, draws: 0, ms: 0, px: 0, pics: s.pics };
     return { fps: s.draws, ms: s.frames ? +(s.ms / s.frames).toFixed(2) : 0, peak: +(s.max || 0).toFixed(1), overdraw: this.lastOver || 0, pics: s.pics || 0,
-      objects: L ? L.objects : this.native ? this.native.elements.length : 0, timers: L ? L.timers : 0, anims: L ? L.anims : 0, luaKb: L ? Math.round(L.kb) : 0 };
+      objects: this.zepp ? this.zepp.info.objects : L ? L.objects : this.native ? this.native.elements.length : 0, timers: this.zepp ? this.zepp.info.timers : L ? L.timers : 0, anims: L ? L.anims : 0, luaKb: L ? Math.round(L.kb) : 0 };
   }
 }
 
