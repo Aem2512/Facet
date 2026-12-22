@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [home, faces, settings, inspect, store, maker, maker2, maker3, maker3vk]
+        part: [home, faces, settings, inspect, store, maker, maker2, maker3, maker3vk, band]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -47,6 +47,11 @@ jobs:
           keytool -genkeypair -keystore d.jks -storepass android -alias d -dname CN=d -keyalg RSA -validity 9
           "$BT/zipalign" -f 4 facet-release-unsigned.apk a.apk && "$BT/apksigner" sign --ks d.jks --ks-pass pass:android a.apk
           timeout 90 adb install a.apk
+          if [ "${{ matrix.part }}" = band ]; then
+            javac -nowarn -d /tmp/link app/src/main/java/com/facet/band/link/{Wire,Keys,MiBand}.java test/java/com/facet/band/link/LinkTest.java
+            mkdir -p shots; (java -cp /tmp/link com.facet.band.link.LinkTest serve 9333 00112233445566778899aabbccddeeff > shots/pretend.txt 2>&1 &)
+            adb shell setprop debug.facet.band 9333
+          fi
           timeout 270 python3 tools/try_app.py ${{ matrix.part }}
       - if: always()
         run: |

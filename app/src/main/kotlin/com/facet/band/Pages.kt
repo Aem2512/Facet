@@ -107,6 +107,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Timer
 import io.github.suqi8.coui.kmp.icon.extended.Tune
 import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
+import io.github.suqi8.coui.kmp.icon.extended.Send
+import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
@@ -189,7 +191,7 @@ private fun rememberPreview(f: Face, version: Int): ImageBitmap? {
 }
 
 @Composable
-fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -> Unit, design: (String) -> Unit, inspect: (String) -> Unit) {
+fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -> Unit, design: (String) -> Unit, install: (Face) -> Unit, inspect: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var part by rememberSaveable { mutableIntStateOf(0) }
     val shop = host.store
@@ -245,6 +247,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
                         FaceTile(
                             f, f.id == band.current, band.generationOfPics, { open(f.id) },
                             listOf(
+                                MenuEntry("Install on Band", icon = COUIIcons.Send) { install(f) },
                                 MenuEntry("Details", icon = COUIIcons.Info) { inspect(f.id) },
                                 *(if (f.maker.isNotEmpty() && band.maker.projects.any { it.id == f.maker }) arrayOf(MenuEntry("Edit Design", icon = COUIIcons.Tune) { design(f.maker) }) else emptyArray()),
                                 MenuEntry("Rename", icon = COUIIcons.Notes) { renaming = f },
@@ -443,6 +446,7 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
     val strap = Prefs.str(host, "strap", "loop")
     Page(title = "Settings", immersive = true) {
         PageList {
+            item { GroupCard { ArrowPreference(title = "My Band", summary = "Install faces on the real one", onClick = { go(Sub.MyBand) }, startAction = tile(COUIIcons.Stopwatch, 0xFF18A999), cardListPosition = cardListPositionOf(0, 1)) } }
             item { SectionHeader("Action Button") }
             item {
                 GroupCard {
@@ -537,7 +541,7 @@ private fun Credits() {
             Text("@Aem2512", fontSize = 15.sp, color = dim)
         }
         Text("Facet $version · GPL-3.0", fontSize = 12.sp, color = dim)
-        Text("Goes online only for the Store and updates; faces never can. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+        Text("Goes online only for the Store, updates and, if you sign in, your band's key. Faces never can. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
     }
 }
 
@@ -736,6 +740,7 @@ fun LicensesPage(back: () -> Unit) {
             item { Note("wasmoon by Gabriel Francisco and Lua 5.4 by Lua.org, PUC-Rio (MIT): runs the faces' scripts.") }
             item { Note("Maker fonts: 31 open fonts, each under the SIL Open Font License 1.1 (Google Fonts and DSEG by keshikan). Their licenses are in the app's source.") }
             item { Note("Material Symbols by Google (Apache-2.0): the maker's icons.") }
+            item { Note("Talking to the band: worked out by the people of Gadgetbridge (AGPL-3.0), AstroBox (AGPL-3.0) and huami-token (MIT). Facet's own code for it is under the AGPL-3.0.") }
             item { Note("band-face-viewer by hassan-xsf (MIT): its LVGL model was the starting point of Facet's.") }
             item { Note("Store faces: Hassan Shakil (MIT) and Emre (GPL-3.0). Each face names its maker and license.") }
             item { Note("Xiaomi, Mi Band and ColorOS are trademarks of their owners. Facet has no connection to them. Watch faces belong to the people who made them.") }

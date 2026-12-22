@@ -92,6 +92,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Reset
 import io.github.suqi8.coui.kmp.icon.extended.RotateLeft
 import io.github.suqi8.coui.kmp.icon.extended.ScreenCapture
 import io.github.suqi8.coui.kmp.icon.extended.Settings as SettingsIcon
+import io.github.suqi8.coui.kmp.icon.extended.Send
 import io.github.suqi8.coui.kmp.icon.extended.Share
 import io.github.suqi8.coui.kmp.icon.extended.Show
 import io.github.suqi8.coui.kmp.icon.extended.Stopwatch
@@ -109,7 +110,7 @@ import io.github.tianli0.coui17.patterns.floatingHalo
 import io.github.tianli0.coui17.patterns.pageContainerColor
 
 enum class Tab { Band, Faces, Data, Settings }
-enum class Sub { Maker, Inspect, Look, Updates, Notes, Licenses }
+enum class Sub { Maker, MyBand, SignIn, Inspect, Look, Updates, Notes, Licenses }
 
 /** Everything the one button on the Band page can do. */
 enum class Act(val title: String, val icon: ImageVector) {
@@ -130,6 +131,7 @@ enum class Act(val title: String, val icon: ImageVector) {
     Restart("Restart Face", COUIIcons.Refresh),
     Inspect("Inspect Face", COUIIcons.Info),
     Add("Import Faces", COUIIcons.Import),
+    Install("Install on Band", COUIIcons.Send),
     None("Nothing", COUIIcons.Hide),
 }
 
@@ -188,12 +190,18 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     }
     BackHandler(enabled = (sub != null && sub != Sub.Maker) || tab != Tab.Band || band.editing) {
         when {
-            sub != null -> sub = null
+            sub == Sub.SignIn -> sub = Sub.MyBand
+            sub != null -> { band.mine.pending = null; sub = null }
             band.editing -> band.edit(false)
             else -> tab = Tab.Band
         }
     }
 
+    /** Sends a face to the real band, after setting that up if needed. */
+    fun install(f: Face) {
+        band.mine.look()
+        if (band.mine.ready) band.mine.install(f) else { band.mine.pending = f; sub = Sub.MyBand }
+    }
     fun run(a: Act) {
         when (a) {
             Act.Sleep -> band.toggleScreen()
@@ -213,6 +221,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
             Act.Restart -> band.restart()
             Act.Inspect -> sub = Sub.Inspect
             Act.Add -> pick()
+            Act.Install -> band.face?.let { install(it) } ?: band.say("Open a face first")
             Act.None -> {}
         }
     }
@@ -242,6 +251,8 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                 ) { (s, t) ->
                     when (s) {
                         Sub.Maker -> MakerPage(host, band) { sub = null }
+                        Sub.MyBand -> MyBandPage(host, band.mine, { sub = Sub.SignIn }) { sub = null }
+                        Sub.SignIn -> SignInPage(band.mine, { sub = Sub.MyBand }) { sub = Sub.MyBand }
                         Sub.Inspect -> InspectPage(host, band) { sub = null }
                         Sub.Look -> LookPage(band) { sub = null }
                         Sub.Updates -> UpdatesPage(host) { sub = null }
@@ -249,7 +260,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                         Sub.Licenses -> LicensesPage { sub = null }
                         null -> when (t) {
                             Tab.Band -> BandPage(band, { sub = Sub.Inspect }, pick, ::run)
-                            Tab.Faces -> FacesPage(host, band, pick, { id -> if (id != band.current) band.open(id); tab = Tab.Band }, { id -> if (band.maker.open(id)) sub = Sub.Maker }) { id ->
+                            Tab.Faces -> FacesPage(host, band, pick, { id -> if (id != band.current) band.open(id); tab = Tab.Band }, { id -> if (band.maker.open(id)) sub = Sub.Maker }, ::install) { id ->
                                 if (id != band.current) band.open(id)
                                 sub = Sub.Inspect
                             }
@@ -277,6 +288,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                 }
             }
         }
+        InstallSheet(band.mine) { sub = Sub.MyBand }
         // editing a face like on the band: tap a frame, choose what it shows
         val asked = band.slots.firstOrNull { it.ref == band.askSlot }
         var last by remember { mutableStateOf<Slot?>(null) }

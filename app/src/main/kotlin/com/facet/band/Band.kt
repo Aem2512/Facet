@@ -70,6 +70,7 @@ class Band(private val app: Context) {
     private var showing = true
 
     val maker by lazy { Maker(app, this) }
+    val mine by lazy { MyBand(app) }                    // the owner's real band
 
     val face: Face? get() = faces.firstOrNull { it.id == current }
     fun now(): Long = clockMs + (SystemClock.elapsedRealtime() - clockAt) * speed

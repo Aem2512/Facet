@@ -2,12 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Only for the Store (Store.kt) and updates (Updater.java). The page that runs the faces blocks the network (Band.kt). -->
+    <!-- Only for the Store (Store.kt), updates (Updater.java) and the band's key (link/Cloud.java). The page that runs the faces blocks the network (Band.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Installing faces on a paired band -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <queries><package android:name="com.xiaomi.wearable" /></queries>
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <application
