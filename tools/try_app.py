@@ -51,7 +51,7 @@ elif part == "maker":
 elif part == "maker2":
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
     swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
-    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); time.sleep(1); tap("Colour", last=True); shot("colours", 5); back(); shot("coloured", 2)
+    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); time.sleep(1); tap("Colour", last=True); shot("colours", 5); at(0.8, 0.62); shot("colour_picked", 3); back(); shot("coloured", 2)
     tap("All Parts"); time.sleep(1); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Icon"); shot("icon", 4); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12)
     tab(1); time.sleep(2); tap("Make"); shot("designs", 4); tap("Bold", last=True, hold=True); shot("menu", 3)
 elif part == "store":

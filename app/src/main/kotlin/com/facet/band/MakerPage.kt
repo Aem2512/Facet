@@ -26,11 +26,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -84,8 +86,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip
-import io.github.suqi8.coui.kmp.basic.ColorPalette
-import io.github.suqi8.coui.kmp.basic.ColorPicker
+import io.github.suqi8.coui.kmp.basic.HsvHueSlider
+import io.github.suqi8.coui.kmp.basic.HsvSaturationSlider
+import io.github.suqi8.coui.kmp.basic.HsvValueSlider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.basic.Text
@@ -279,7 +282,8 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
                 Text(m.problem.orEmpty(), fontSize = 13.sp, textAlign = TextAlign.Center, color = Color.White, modifier = Modifier.padding(16.dp).background(Color(0xE6C23B30), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
-        Column(Modifier.fillMaxWidth().height((screen * tall).dp).solid().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pageContainerColor())) {
+        val keys = with(density) { WindowInsets.ime.getBottom(density).toDp() }              // the panel stands on the keyboard
+        Column(Modifier.fillMaxWidth().height(maxOf((screen * tall).dp, if (keys > 0.dp) minOf(keys + 200.dp, (screen * 0.72f).dp) else 0.dp)).solid().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pageContainerColor())) {
             Box(
                 Modifier.fillMaxWidth().height(22.dp).clickable { big = !big }.pointerInput(Unit) { detectVerticalDragGestures { _, d -> if (d < -6) big = true else if (d > 6) big = false } },
                 contentAlignment = Alignment.Center,
@@ -453,6 +457,28 @@ private fun Swatch(c: Color?, size: Int, on: Boolean = false, pick: (() -> Unit)
     }
 }
 
+/** Hue, strength and brightness, and the colour's code to type or copy. */
+@Composable
+private fun Mixer(color: Color, change: (Color) -> Unit) {
+    fun parts(c: Color) = FloatArray(3).also { android.graphics.Color.colorToHSV(c.toArgb(), it) }
+    fun code(c: Color) = String.format("#%06X", c.toArgb() and 0xFFFFFF)
+    val first = remember { parts(color) }
+    var h by remember { mutableFloatStateOf(first[0]) }
+    var s by remember { mutableFloatStateOf(first[1]) }
+    var v by remember { mutableFloatStateOf(first[2]) }
+    var text by remember { mutableStateOf(code(color)) }
+    val mine = Color.hsv(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))
+    // a colour picked elsewhere moves the sliders; grey and black keep the hue they came from
+    LaunchedEffect(color) { if (color.toArgb() != mine.toArgb()) { val p = parts(color); if (p[1] > 0f && p[2] > 0f) h = p[0]; s = p[1]; v = p[2] }; if (hex(text)?.toArgb() != color.toArgb()) text = code(color) }
+    fun send() = change(Color.hsv(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        HsvHueSlider(currentHue = h, onHueChanged = { h = it * 360f; send() })
+        HsvSaturationSlider(currentHue = h, currentSaturation = s, onSaturationChanged = { s = it; send() })
+        HsvValueSlider(currentHue = h, currentSaturation = s, currentValue = v, onValueChanged = { v = it; send() })
+        TextInput(value = text, onValueChange = { t -> text = t.trim().take(7); val x = text.removePrefix("#"); if (x.length == 6) hex("#$x")?.let { change(it) } }, label = "Colour Code", singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
 private val COLORS = listOf(
     0xFFFFFFFF, 0xFFC7CCD6, 0xFF8E8E93, 0xFF2A2D33, 0xFF000000, 0xFFFF453A, 0xFFFF8D28, 0xFFFFD60A, 0xFF34D759, 0xFF00E4C8, 0xFF5AC8FA, 0xFF0A84FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFFFF375F, 0xFFD8B98C,
 )
@@ -480,7 +506,7 @@ private fun Sheets(m: Maker, sheet: Sheet?, s: MkState?, close: () -> Unit, addF
                         val old = recent.mapNotNull { hex(it) }.filter { x -> base.none { it.toArgb() == x.toArgb() } }
                         val l = (if (r.none) listOf<Color?>(null) else emptyList()) + base + old
                         l.chunked(7).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { row.forEach { x -> Swatch(x, 42, x?.toArgb() == c?.toArgb()) { send(x) } }; repeat(7 - row.size) { Spacer(Modifier.size(42.dp)) } } }
-                        ColorPicker(color = c ?: Color.White, onColorChanged = { send(it.copy(alpha = 1f)) }, modifier = Modifier.fillMaxWidth())
+                        Mixer(c ?: Color.White) { send(it) }
                     }
                 }
                 is Sheet.Font -> {
