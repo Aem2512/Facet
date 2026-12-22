@@ -15,7 +15,7 @@ permissions:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +38,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n t -k "system-images;android-35;default;x86_64" -d pixel_6
-          ("$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emu.log 2>&1 &)
+          ("$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 3 > emu.log 2>&1 &)
           sleep 8; pgrep -f qemu-system > /dev/null || { cat emu.log; exit 1; }
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
       - name: Try the app
@@ -46,10 +46,12 @@ jobs:
           BT="$ANDROID_HOME/build-tools/37.0.0"
           keytool -genkeypair -keystore d.jks -storepass android -alias d -dname CN=d -keyalg RSA -validity 9
           "$BT/zipalign" -f 4 facet-release-unsigned.apk a.apk && "$BT/apksigner" sign --ks d.jks --ks-pass pass:android a.apk
-          adb install a.apk
-          python3 tools/try_app.py ${{ matrix.part }}
+          timeout 90 adb install a.apk
+          timeout 270 python3 tools/try_app.py ${{ matrix.part }}
       - if: always()
-        run: adb logcat -d > shots/log.txt || true
+        run: |
+          mkdir -p shots; cp emu.log shots/ || true; free -m; pgrep -af qemu-system | cut -c1-80 || echo "EMULATOR GONE"
+          timeout 30 adb logcat -d > shots/log.txt || true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

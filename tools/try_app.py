@@ -2,7 +2,8 @@
 import os, re, subprocess, sys, time, zipfile
 os.makedirs("shots", exist_ok=True)
 def sh(*a, raw=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=60)
+    try: r = subprocess.run(["adb", *a], capture_output=True, timeout=25)
+    except subprocess.TimeoutExpired: print("slow:", *a[:4], flush=True); return b"" if raw else ""
     return r.stdout if raw else r.stdout.decode(errors="replace")
 n = 0
 def shot(name, wait=1.5):
