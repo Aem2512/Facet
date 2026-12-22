@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0
+## 1.3.0-beta.1
 - Install on Band: sends a face from your Library straight to a Xiaomi Smart Band 9, 10 or 11. Hold a face, or put it on the action button. A face you changed goes over the old one.
 - My Band (in Settings) sets it up once: sign in on Xiaomi's own page, or enter the pairing key. Facet keeps only the band's key, encrypted, and forgets the account.
 - My Band also lists the faces on the band, to use or remove them.

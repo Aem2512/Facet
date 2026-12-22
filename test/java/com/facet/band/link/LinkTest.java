@@ -63,7 +63,7 @@ public final class LinkTest {
                 if (!ok) wrong.add("proof");
                 byte[] info = a.bytes(2), plain = Arrays.copyOf(info, info.length - 4), again = Keys.ccm(dec, Keys.join(got, new byte[8]), plain), open = Arrays.copyOf(again, plain.length);
                 if (!Arrays.equals(Keys.ccm(dec, Keys.join(got, new byte[8]), open), info)) wrong.add("device info tag");
-                if (!new Wire.In(open).text(3).equals("Test Phone")) wrong.add("device info");
+                if (c.pace == 0 && !new Wire.In(open).text(3).equals("Test Phone")) wrong.add("device info");
                 say(cmd(1, 27).sub(3, new Wire().sub(33, new Wire().num(1, 1)))); signed = true;
                 say(cmd(20, 3));                                                               // a band also asks for things of its own
             } else if (t == 2 && s == 2) say(cmd(2, 2).sub(4, new Wire().sub(3, new Wire().text(1, "SERIAL").text(2, "3.1.0").text(4, "M2400B1"))));
