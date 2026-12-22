@@ -38,7 +38,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n t -k "system-images;android-35;default;x86_64" -d pixel_6
-          ("$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 3 > emu.log 2>&1 &)
+          ("$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 > emu.log 2>&1 &)
           sleep 8; pgrep -f qemu-system > /dev/null || { cat emu.log; exit 1; }
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emu.log; exit 1; }
       - name: Try the app

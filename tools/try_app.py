@@ -31,7 +31,7 @@ part = sys.argv[1]
 # a small screen (same layout), so the emulator's software graphics keep up
 sh("shell", "wm", "size", "720x1600"); sh("shell", "wm", "density", "280"); time.sleep(3)
 time.sleep(20)   # the system finishes its own first start
-if part in ("faces", "inspect"): sh("shell", "cmd", "uimode", "night", "yes")
+if part != "home": sh("shell", "cmd", "uimode", "night", "yes")
 print(sh("shell", "am", "start", "-W", "-n", "com.facet.band/.MainActivity"))
 shot("start", 2); time.sleep(12)
 if find("Wait"): tap("Wait"); time.sleep(8)
@@ -60,5 +60,5 @@ elif part == "settings":
     tab(3); shot("settings", 4); tap("Case and Strap"); shot("look", 4); tap("Orange"); tap("Silver"); back(); swipe(360, 1200, 360, 400, 400); shot("settings2", 3)
     tab(0); shot("home_silver", 5)
 else:
-    at(0.5, 0.093); shot("inspect", 6); tap("Console"); shot("console", 3); tap("Files"); shot("files", 3); tap("main.lua"); shot("script", 4)
+    at(0.5, 0.093); shot("inspect", 6); at(0.5, 0.145); shot("console", 4); at(0.8, 0.145); shot("files", 4); at(0.4, 0.24); shot("file", 4)
 print("crashes:", len(re.findall("FATAL EXCEPTION", sh("logcat", "-d"))))

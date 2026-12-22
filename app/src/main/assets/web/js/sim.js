@@ -131,7 +131,7 @@ export class Sim {
       if (token !== this.token) { if (next.lua) next.lua.close(); return false; }
       if (prevLua) prevLua.close();
       if (prevFace && this.native) this.native.close();
-      this.logs.clear(); this.prints = 0;
+      this.logs.clear(); this.prints = 0; this.lastOver = 0;
       Object.assign(this, next);
       this.canvas.width = face.device.w; this.canvas.height = face.device.h;
       this.g.fillStyle = "#000"; this.g.fillRect(0, 0, face.device.w, face.device.h);
@@ -249,8 +249,9 @@ export class Sim {
   }
   takeStats() {
     const s = this.stats, L = this.lua && !this.lua.dead ? this.lua.stats() : null, area = this.canvas.width * this.canvas.height || 1;
+    if (s.draws) this.lastOver = +(s.px / s.draws / area).toFixed(2);          // a resting face keeps its last real value
     this.stats = { frames: 0, draws: 0, ms: 0, px: 0, pics: s.pics };
-    return { fps: s.draws, ms: s.frames ? +(s.ms / s.frames).toFixed(2) : 0, peak: +(s.max || 0).toFixed(1), overdraw: s.draws ? +(s.px / s.draws / area).toFixed(2) : 0, pics: s.pics || 0,
+    return { fps: s.draws, ms: s.frames ? +(s.ms / s.frames).toFixed(2) : 0, peak: +(s.max || 0).toFixed(1), overdraw: this.lastOver || 0, pics: s.pics || 0,
       objects: L ? L.objects : this.native ? this.native.elements.length : 0, timers: L ? L.timers : 0, anims: L ? L.anims : 0, luaKb: L ? Math.round(L.kb) : 0 };
   }
 }
