@@ -479,7 +479,7 @@ private fun ColourBar(name: String, at: Float, colors: List<Color>, knob: Color,
             Modifier.fillMaxSize().clip(CircleShape).background(Brush.horizontalGradient(colors, startX = r, endX = px - r))
                 .draggable(rememberDraggableState { to(x + it) }, Orientation.Horizontal, startDragImmediately = true, onDragStarted = { to(it.x) }),
         )
-        Box(Modifier.offset { IntOffset((at.coerceIn(0f, 1f) * (px - 2 * r)).roundToInt(), 0) }.size(32.dp).padding(3.dp).background(Color.White, CircleShape).padding(3.dp).background(knob, CircleShape))
+        Box(Modifier.offset { IntOffset((at.coerceIn(0f, 1f) * (px - 2 * r)).roundToInt(), 0) }.size(32.dp).padding(2.dp).background(Color.Black.copy(alpha = 0.3f), CircleShape).padding(1.dp).background(Color.White, CircleShape).padding(3.dp).background(knob, CircleShape))
     }
 }
 
