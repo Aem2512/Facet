@@ -171,6 +171,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     LaunchedEffect(dark, band.ready) { band.theme(dark) }
     LaunchedEffect(band.ready) { if (band.ready) host.next() }
     LaunchedEffect(Unit) {
+        if (band.maker.state == null) band.maker.tidy()
         band.maker.load()
         band.maker.openNew = { id -> if (band.maker.open(id)) sub = Sub.Maker }
         // a finished face goes straight onto the band

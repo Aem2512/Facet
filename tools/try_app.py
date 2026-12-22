@@ -46,10 +46,14 @@ if part == "home":
 elif part == "maker":
     tab(1); shot("faces", 3); tap("Make"); shot("make", 14); tap("Bold"); shot("editor", 8)
     at(0.5, 0.28); shot("time_selected", 4); tap("Font"); tap("Font", last=True); shot("fonts", 5); tap("Outfit"); time.sleep(3); back(); shot("font_changed", 3)
-    tap("Always-On"); shot("aod", 4); tap("Outline"); shot("outline", 3); tap("Wake"); time.sleep(1); tap("All Parts"); tap("Face"); shot("checks", 5)
-    tap("Layers"); shot("layers", 3); tap("Add"); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
-    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); tap("Colour", last=True); shot("colours", 5); back()
-    tap("All Parts"); swipe(360, 1400, 360, 1150, 300); tap("Icon"); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12); button(); shot("built_aod", 4)
+    tap("Always-On"); shot("aod", 4); tap("Outline"); shot("outline", 3); tap("Wake"); time.sleep(1); tap("All Parts"); tap("Face"); shot("checks", 5); swipe(360, 1400, 360, 1000, 400); shot("checks_below", 3)
+    tap("Layers"); shot("layers", 3); tap("Try It"); shot("built", 12); button(); shot("built_aod", 4)
+elif part == "maker2":
+    tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
+    swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
+    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); time.sleep(1); tap("Colour", last=True); shot("colours", 5); back(); shot("coloured", 2)
+    tap("All Parts"); time.sleep(1); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Icon"); shot("icon", 4); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12)
+    tab(1); time.sleep(2); tap("Make"); shot("designs", 4); tap("Bold", last=True, hold=True); shot("menu", 3)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)

@@ -77,6 +77,15 @@ class Maker(private val app: Context, private val band: Band) {
         loadFonts()
     }
 
+    /** At the app's start: pictures no design uses any more go. If a design can't be read, everything stays. */
+    fun tidy() {
+        try {
+            val used = dir("p").listFiles { f -> f.extension == "json" }.orEmpty().joinToString("\n") { JSONObject(it.readText()); it.readText() }
+            dir("a").listFiles().orEmpty().filter { it.name !in used && System.currentTimeMillis() - it.lastModified() > 3600_000 }.forEach { it.delete() }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun loadFonts() {
         val names = try { JSONObject(File(dir("f"), "names.json").readText()) } catch (_: Exception) { JSONObject() }
         val own = dir("f").listFiles { f -> f.name != "names.json" }.orEmpty().sortedBy { names.optString(it.name).lowercase() }
