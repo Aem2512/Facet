@@ -61,7 +61,7 @@ export class Stage {
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0x000000, transparent: true, depthWrite: false, opacity: 0 }));
     this.shade.position.z = -2.3; this.scene.add(this.shade);
     this.rx = new Spring(0, 7); this.ry = new Spring(0, 7); this.gx = new Spring(0, 12); this.gy = new Spring(0, 12);
-    this.px = new Spring(0, 8); this.py = new Spring(0, 8); this.sc = new Spring(0.72, 8); this.zoom = new Spring(1, 9); this.on = new Spring(0, 6); this.flat = new Spring(0, 7); this.lift = new Spring(0, 6);
+    this.px = new Spring(0, 8); this.py = new Spring(0, 8); this.sc = new Spring(0.72, 8); this.zoom = new Spring(1, 9); this.on = new Spring(0, 6); this.flat = new Spring(0, 7);
     this.spin = null; this.avg = new THREE.Color(0, 0, 0); this.glowTo = new THREE.Color(0, 0, 0);
     this.body = "black"; this.strap = "loop"; this.layoutName = "home"; this.dark = true; this.dirty = true; this.last = performance.now();
     this.mats = {
@@ -180,12 +180,13 @@ export class Stage {
   /** Turns the band once; swap() runs while its back faces you. */
   turn(swap) { this.spin = { t: 0, swap, done: false }; this.ry.v = Math.atan2(Math.sin(this.ry.v), Math.cos(this.ry.v)); this.ry.to = 0; this.rx.to = 0; }
 
-  tint(r, g, b, lum) { this.glowTo.setRGB(r, g, b, THREE.SRGBColorSpace); this.lum = lum; }
+  /** The light the screen throws; after a screen switch it changes at once too. */
+  tint(r, g, b, lum) { this.glowTo.setRGB(r, g, b, THREE.SRGBColorSpace); this.lum = lum; if (this.snap) { this.snap = false; this.avg.copy(this.glowTo); this.dirty = true; } }
 
   frame(t) {
     const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     let move = false;
-    for (const s of [this.rx, this.ry, this.gx, this.gy, this.px, this.py, this.sc, this.zoom, this.on, this.flat, this.lift]) move = s.step(dt) || move;
+    for (const s of [this.rx, this.ry, this.gx, this.gy, this.px, this.py, this.sc, this.zoom, this.on, this.flat]) move = s.step(dt) || move;
     let extra = 0;
     if (this.spin) {
       const s = this.spin; s.t = Math.min(1, s.t + dt / 0.95);
@@ -199,8 +200,8 @@ export class Stage {
     if (d > 0.004) { this.avg.lerp(this.glowTo, k); move = true; }
     if (!move && !this.dirty) return false;
     this.dirty = false;
-    const f = 1 - this.flat.v, on = this.on.v, sc = this.sc.v * this.zoom.v * (1 + this.lift.v * 0.03);
-    this.pivot.rotation.set((this.rx.v + this.gx.v) * f - this.lift.v * 0.05 * f, (this.ry.v + this.gy.v) * f + extra, 0);
+    const f = 1 - this.flat.v, on = this.on.v, sc = this.sc.v * this.zoom.v;
+    this.pivot.rotation.set((this.rx.v + this.gx.v) * f, (this.ry.v + this.gy.v) * f + extra, 0);
     this.pivot.position.set(this.px.v, this.py.v, 0); this.pivot.scale.setScalar(sc);
     const away = -Math.cos(this.pivot.rotation.x) * Math.cos(this.pivot.rotation.y), op = Math.max(0, Math.min(1, (away + 0.05) / 0.5));
     this.open.value = op * op * (3 - 2 * op);

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- Going to always-on and waking up are instant now, like on the real band. Any animation you see is the face's own.
+
 ## 1.1.0
 - New Store in the Faces tab: 102 free faces for Band 8 Pro to 11, with the Zoom faces first. New ones appear without an app update.
 - New 3D band modelled on a real Smart Band 11: true proportions and bezels, metal lugs, sensors and print on the back, and a woven hook-and-loop strap in six colours.

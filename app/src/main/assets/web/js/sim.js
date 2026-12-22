@@ -135,7 +135,7 @@ export class Sim {
       Object.assign(this, next);
       this.canvas.width = face.device.w; this.canvas.height = face.device.h;
       this.g.fillStyle = "#000"; this.g.fillRect(0, 0, face.device.w, face.device.h);
-      this.state = "ON"; this.usedLong = false; this.fade = null; this.edit = false;
+      this.state = "ON"; this.usedLong = false; this.edit = false;
       for (const w of face.warnings.slice(0, 5)) this.log("warn", w);
       if (this.lua) this.lua.start(this.ver());
       this.force = true;
@@ -143,10 +143,10 @@ export class Sim {
     };
   }
 
+  /** Like the band: the screen switches at once. Any animation is the face's own. */
   setState(s) {
     if (s === this.state || !this.face) return;
     const prev = this.state;
-    this.snapshot(prev === "OFF" ? 180 : 320);
     this.state = s;
     if (prev === "ON") this.sleptAt = performance.now();
     if (this.lua) {
@@ -159,12 +159,6 @@ export class Sim {
     }
     this.force = true;
     this.post({ type: "state", state: s });
-  }
-  snapshot(ms) {
-    const c = document.createElement("canvas");
-    c.width = this.canvas.width; c.height = this.canvas.height;
-    c.getContext("2d").drawImage(this.canvas, 0, 0);
-    this.fade = { c, t0: performance.now(), ms };
   }
 
   // ------------------------------------------------------------------ touch, in the band's pixels
@@ -221,7 +215,7 @@ export class Sim {
     const ms = performance.now() - a, s = this.stats;
     s.frames++; s.ms += ms; s.max = Math.max(s.max || 0, ms);
     if (r) { s.draws++; s.px += r.px; s.pics = r.pics; }
-    return !!r || !!this.fade;
+    return !!r;
   }
   outline(g) {
     for (const t of this.native.taps || []) {

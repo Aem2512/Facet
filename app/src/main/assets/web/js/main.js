@@ -10,7 +10,7 @@ const follow = (s) => window.Facet && window.Facet._state(s);
 const sim = new Sim((m) => { if (m.type === "state") follow(m.state); if (m.type === "topic") { startMotion(); topics.add(m.name); return; } post(m); });
 const stage = new Stage(canvas), topics = new Set();
 
-// the screen's texture: the face, enlarged smoothly, with fades between screen states
+// the screen's texture: the face, enlarged smoothly
 const screen = document.createElement("canvas"), sg = screen.getContext("2d");
 let tex = null, scale = 3, raw = false;
 function newScreen() {
@@ -25,11 +25,6 @@ function newScreen() {
 function compose(t) {
   sg.imageSmoothingEnabled = !raw; sg.imageSmoothingQuality = "high"; sg.globalAlpha = 1;
   sg.drawImage(sim.canvas, 0, 0, screen.width, screen.height);
-  const f = sim.fade;
-  if (f) {
-    const k = 1 - (t - f.t0) / f.ms;
-    if (k <= 0) sim.fade = null; else { sg.globalAlpha = k * k * (3 - 2 * k); sg.drawImage(f.c, 0, 0, screen.width, screen.height); sg.globalAlpha = 1; }
-  }
   tex.needsUpdate = true; stage.dirty = true;
 }
 const tiny = document.createElement("canvas"); tiny.width = 8; tiny.height = 16;
@@ -148,7 +143,7 @@ window.Facet = {
       if (n !== opening || !swap) return;
       const go = () => {
         if (!swap()) return;
-        topics.clear(); newScreen(); stage.on.to = 1; sim.fade = null; lastTint = 0;
+        topics.clear(); newScreen(); stage.on.to = 1; lastTint = 0;
         sim.frame(performance.now()); compose(performance.now()); measureTint(performance.now());
         post({ type: "opened", id: key, slots: sim.slotsInfo(), aod: sim.face.hasAod, lua: !!sim.lua, title: sim.face.title });
         setTimeout(() => n === opening && this.thumb(key), 1500);
@@ -161,7 +156,7 @@ window.Facet = {
   sleep(sec) { sleepAfter = sec; touched = performance.now(); },
   spin() { if (sim.face && !stage.spin) stage.turn(null); },
   state(s) { touched = performance.now(); sim.setState(s); },
-  _state(s) { stage.on.to = s === "ON" ? 1 : s === "AOD" ? 0.28 : 0; stage.lift.to = s === "ON" ? 0 : -1; if (s === "ON") stage.lift.v = -1.2; },
+  _state(s) { stage.on.jump(s === "ON" ? 1 : s === "AOD" ? 0.28 : 0); lastTint = -1e9; stage.snap = true; },
   toggle() { this.state(sim.state === "ON" ? "AOD" : "ON"); },
   values(o) { sim.setValues(o); }, time(o) { sim.setTime(o); post({ type: "clock", ms: sim.now(), speed: sim.speed }); }, speed(x) { sim.setSpeed(x); post({ type: "clock", ms: sim.now(), speed: x }); },
   clock() { post({ type: "clock", ms: sim.now(), speed: sim.speed }); },
