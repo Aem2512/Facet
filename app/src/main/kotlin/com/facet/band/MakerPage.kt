@@ -18,10 +18,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,6 +39,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,12 +65,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -78,17 +85,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip
-import io.github.suqi8.coui.kmp.basic.HsvHueSlider
-import io.github.suqi8.coui.kmp.basic.HsvSaturationSlider
-import io.github.suqi8.coui.kmp.basic.HsvValueSlider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.TabRow
 import io.github.suqi8.coui.kmp.basic.Text
@@ -457,6 +464,25 @@ private fun Swatch(c: Color?, size: Int, on: Boolean = false, pick: (() -> Unit)
     }
 }
 
+private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+
+/** A bar of colours with a knob; tap or drag it. */
+@Composable
+private fun ColourBar(name: String, at: Float, colors: List<Color>, knob: Color, change: (Float) -> Unit) {
+    val set by rememberUpdatedState(change)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(32.dp).semantics { contentDescription = name }) {
+        val px = with(LocalDensity.current) { maxWidth.toPx() }
+        val r = with(LocalDensity.current) { 16.dp.toPx() }
+        var x by remember { mutableFloatStateOf(0f) }
+        fun to(p: Float) { x = p; set(((p - r) / (px - 2 * r)).coerceIn(0f, 1f)) }
+        Box(
+            Modifier.fillMaxSize().clip(CircleShape).background(Brush.horizontalGradient(colors, startX = r, endX = px - r))
+                .draggable(rememberDraggableState { to(x + it) }, Orientation.Horizontal, startDragImmediately = true, onDragStarted = { to(it.x) }),
+        )
+        Box(Modifier.offset { IntOffset((at.coerceIn(0f, 1f) * (px - 2 * r)).roundToInt(), 0) }.size(32.dp).padding(3.dp).background(Color.White, CircleShape).padding(3.dp).background(knob, CircleShape))
+    }
+}
+
 /** Hue, strength and brightness, and the colour's code to type or copy. */
 @Composable
 private fun Mixer(color: Color, change: (Color) -> Unit) {
@@ -472,9 +498,10 @@ private fun Mixer(color: Color, change: (Color) -> Unit) {
     LaunchedEffect(color) { if (color.toArgb() != mine.toArgb()) { val p = parts(color); if (p[1] > 0f && p[2] > 0f) h = p[0]; s = p[1]; v = p[2] }; if (hex(text)?.toArgb() != color.toArgb()) text = code(color) }
     fun send() = change(Color.hsv(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        HsvHueSlider(currentHue = h, onHueChanged = { h = it * 360f; send() })
-        HsvSaturationSlider(currentHue = h, currentSaturation = s, onSaturationChanged = { s = it; send() })
-        HsvValueSlider(currentHue = h, currentSaturation = s, currentValue = v, onValueChanged = { v = it; send() })
+        val hue = Color.hsv(h.coerceIn(0f, 360f), 1f, 1f)
+        ColourBar("Hue", h / 360f, HUES, hue) { h = it * 360f; send() }
+        ColourBar("Strength", s, listOf(Color.White, hue), Color.hsv(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), 1f)) { s = it; send() }
+        ColourBar("Brightness", v, listOf(Color.Black, Color.hsv(h.coerceIn(0f, 360f), s.coerceIn(0f, 1f), 1f)), mine) { v = it; send() }
         TextInput(value = text, onValueChange = { t -> text = t.trim().take(7); val x = text.removePrefix("#"); if (x.length == 6) hex("#$x")?.let { change(it) } }, label = "Colour Code", singleLine = true, modifier = Modifier.fillMaxWidth())
     }
 }
