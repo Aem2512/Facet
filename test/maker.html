@@ -15,7 +15,7 @@ async function compare(P, name, shots) {
   ["wake", "aod"].forEach((s, i) => { if (i && !P.aod.own) return; for (const [h, m, c] of times) {
     const d = new Date(2026, 11, 22, h, m, c), io = mk.io(+d), a = cv(mk.W, mk.H), b = cv(mk.W, mk.H), ga = a.getContext("2d", { willReadFrequently: true }), gb = b.getContext("2d", { willReadFrequently: true });
     const n = mk.screen(s, 4, +d); n.n.render(ga, 0, true); new NativeScreen(f, i, io).render(gb, 0, true);
-    const x = ga.getImageData(0, 0, mk.W, mk.H).data, y = gb.getImageData(0, 0, mk.W, mk.H).data; for (let k = 0; k < x.length; k++) { const e = Math.abs(x[k] - y[k]); if (e > worst) worst = e; if (e > 3) diff++; }
+    const x = ga.getImageData(0, 0, mk.W, mk.H).data, y = gb.getImageData(0, 0, mk.W, mk.H).data; const R = P.dev === "pro" ? 48 : mk.W / 2; for (let k = 0; k < x.length; k++) { const px = ((k >> 2) % mk.W) + 0.5, py = Math.floor((k >> 2) / mk.W) + 0.5; if (Math.hypot(px - Math.min(Math.max(px, R), mk.W - R), py - Math.min(Math.max(py, R), mk.H - R)) > R) continue; /* outside the round corners */ const e = Math.abs(x[k] - y[k]); if (e > worst) worst = e; if (e > 3) diff++; }
     if (shots && h === 10) { const v = document.createElement("div"); v.append(b); v.append(document.createElement("br"), `${name} ${s}`); document.body.append(v); }
   } });
   // a ring's moving end is drawn by the browser; what is in the file must be exact
