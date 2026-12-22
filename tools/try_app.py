@@ -29,10 +29,13 @@ def back(): sh("shell", "input", "keyevent", "BACK"); time.sleep(1.5)
 part = sys.argv[1]
 # a small screen (same layout), so the emulator's software graphics keep up
 sh("shell", "wm", "size", "720x1600"); sh("shell", "wm", "density", "280"); time.sleep(3)
-sh("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+time.sleep(20)   # the system finishes its own first start
 if part in ("faces", "inspect"): sh("shell", "cmd", "uimode", "night", "yes")
 print(sh("shell", "am", "start", "-W", "-n", "com.facet.band/.MainActivity"))
-shot("start", 2); shot("home", 16)
+shot("start", 2); time.sleep(12)
+if find("Wait"): tap("Wait"); time.sleep(8)
+shot("home", 2)
+if "com.facet.band" not in sh("shell", "dumpsys", "activity", "top"): print("APP IS NOT IN FRONT")
 if part == "home":
     button(); shot("aod", 3); button(); shot("wake", 3)
     swipe(60, 900, 330, 930, 300); shot("turned", 0.2); time.sleep(4)
