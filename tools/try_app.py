@@ -42,7 +42,7 @@ if "com.facet.band" not in sh("shell", "dumpsys", "activity", "top"): print("APP
 if part == "home":
     button(); shot("aod", 3); button(); shot("wake", 3)
     swipe(60, 900, 330, 930, 300); shot("turned", 0.2); time.sleep(4)
-    button(hold=True); shot("choose", 3); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
+    button(hold=True); shot("choose", 7); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
 elif part == "faces":
     tab(1); shot("faces", 4)
     p = find("Zoom Dial")
@@ -58,9 +58,8 @@ elif part == "faces":
         shot("zip", 3); shot("zip_later", 8); tab(1); shot("faces_after", 4)
     else: print("no media id", q[-300:])
 elif part == "settings":
-    tab(2); shot("data", 5); at(0.75, 0.62); shot("data_time", 3); swipe(360, 1300, 360, 800, 400); shot("data2", 3)
     tab(3); shot("settings", 4); tap("Case and Strap"); shot("look", 4); tap("Orange"); tap("Silver"); back(); swipe(360, 1200, 360, 400, 400); shot("settings2", 3)
-    tab(0); shot("home_silver", 5)
+    tab(0); shot("home_silver", 6); tab(2); swipe(360, 1300, 360, 900, 500); shot("data", 5)
 else:
     at(0.5, 0.093); shot("inspect", 6); at(0.5, 0.145); shot("console", 4); at(0.8, 0.145); shot("files", 4); at(0.4, 0.24); shot("file", 4)
 print("crashes:", len(re.findall("FATAL EXCEPTION", sh("logcat", "-d"))))

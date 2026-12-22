@@ -97,7 +97,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Ok
-import io.github.suqi8.coui.kmp.icon.extended.Promotions
+import io.github.suqi8.coui.kmp.icon.extended.Share
 import io.github.suqi8.coui.kmp.icon.extended.Recent
 import io.github.suqi8.coui.kmp.icon.extended.RotateLeft
 import io.github.suqi8.coui.kmp.icon.extended.Show
@@ -228,7 +228,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
                             listOf(
                                 MenuEntry("Details", icon = COUIIcons.Info) { inspect(f.id) },
                                 MenuEntry("Rename", icon = COUIIcons.Notes) { renaming = f },
-                                MenuEntry("Share", icon = COUIIcons.Promotions) { host.shareFace(f) },
+                                MenuEntry("Share", icon = COUIIcons.Share) { host.shareFace(f) },
                                 MenuEntry("Export", icon = COUIIcons.File) { exporting = f; export.launch(f.file) },
                                 MenuEntry("Delete", danger = true, icon = COUIIcons.Delete) { deleting = f },
                             ),

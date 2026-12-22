@@ -175,7 +175,8 @@ window.Facet = {
   restart() { if (sim.face && this.lastOpen) this.open(...this.lastOpen); },
   clear(key) { sim.clearStorage(key); },
   stats(on) { wantStats = on; }, eval(src) { post({ type: "log", level: "print", msg: "> " + src }); if (sim.lua) { const r = sim.lua.eval(src); post({ type: "log", level: "result", msg: String(r) }); } else post({ type: "log", level: "warn", msg: "This face has no Lua script." }); },
-  files() { const f = sim.face; if (!f) return; post({ type: "files", main: f.main, files: [...f.files].map(([name, b]) => ({ name, size: b.length })) }); },
+  files() { const f = sim.face; if (!f) return; post({ type: "files", main: f.main, files: [...f.files].map(([name, b]) => ({ name, size: b.length }))
+    .sort((a, b) => /\.lua$/.test(b.name) - /\.lua$/.test(a.name) || a.name.localeCompare(b.name, "en", { numeric: true })) }); },
   file(name) {
     const b = sim.face && sim.face.files.get(name);
     if (!b) return;

@@ -78,7 +78,7 @@ import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Album
 import io.github.suqi8.coui.kmp.icon.extended.Edit
-import io.github.suqi8.coui.kmp.icon.extended.Forward
+import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Hide
 import io.github.suqi8.coui.kmp.icon.extended.Image
@@ -114,7 +114,7 @@ enum class Sub { Inspect, Look, Notes, Licenses }
 /** Everything the one button on the Band page can do. */
 enum class Act(val title: String, val icon: ImageVector) {
     Sleep("Wake / Always-On", COUIIcons.Show),
-    Next("Next Face", COUIIcons.Forward),
+    Next("Next Face", COUIIcons.ChevronForward),
     Random("Random Face", COUIIcons.Album),
     Lapse("Time-Lapse", COUIIcons.Stopwatch),
     Hour("Add 1 Hour", COUIIcons.Recent),
