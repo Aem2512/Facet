@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["home","faces","settings","inspect","store","maker","maker2","maker3","maker3vk","band","band2"]') }}
+        part: ${{ fromJSON(inputs.parts || '["home","faces","settings","inspect","store","maker","maker2","maker3","maker3vk","band","band2","signin"]') }}
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
