@@ -140,8 +140,8 @@ export class Maker {
     const { x, y, id, name, hidden, lock, link, set, ...look } = e, val = e.type === "value" ? String(this.sim.source((SRC[e.src] || SRC.steps).src)).length : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
     let c = this.cache.get(k);
     if (!c || c.key !== key) {
-      let r = null; try { r = TYPES[e.type].make(e, this.env(aod, q)); } catch (x) { console.error(x); }
-      c = { key, r }; this.cache.set(k, c);
+      let r = null, bad = null; try { r = TYPES[e.type].make(e, this.env(aod, q)); } catch (x) { console.error(x); bad = x; }
+      c = { key, r, bad }; this.cache.set(k, c);
     }
     return c.r;
   }
@@ -362,7 +362,8 @@ export class Maker {
   check() {
     const out = [], say = (ok, msg) => out.push({ ok, msg }), P = this.P;
     const cut = (c) => { const d = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, this.W, this.H).data, R = P.dev === "pro" ? 48 : this.W / 2; let lit = 0, sum = 0, off = 0; for (let y = 0, p = 0; y < this.H; y++) for (let x = 0; x < this.W; x++, p += 4) { const m = Math.max(d[p], d[p + 1], d[p + 2]); if (m > 24) { lit++; sum += m; const cy = Math.min(Math.max(y + 0.5, R), this.H - R), cx = Math.min(Math.max(x + 0.5, R), this.W - R); if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > R + 0.7) off++; } } return { lit: lit / (this.W * this.H), sum: sum / 255 / (this.W * this.H), off }; };
-    const w = cut(this.still("wake")); if (!P.wake.length) say(false, "The face is empty. Add something first.");
+    const w = cut(this.still("wake"));
+    for (const e of this.all("wake")) if (!e.hidden && this.cache.get(e.id + "w")?.bad) say(false, `${title(e)} can't be drawn with these settings, so it's missing.`); if (!P.wake.length) say(false, "The face is empty. Add something first.");
     if (w.off > 25 && !P.wake.some((e) => e.type === "bg" && !e.hidden)) say(false, "Something on the wake screen is cut off by the round corners.");
     if (P.aod.own) { const a = cut(this.still("aod")), pc = Math.round(a.sum * 1000) / 10; say(a.sum < 0.16, a.sum < 0.16 ? `Always-on lights ${pc}% of the screen. That saves battery.` : `Always-on lights ${pc}% of the screen. Hollow or fewer parts save battery.`); if (a.off > 25) say(false, "Something on the always-on screen is cut off by the round corners."); if (!a.lit) say(false, "The always-on screen is empty."); const m = this.all("aod").filter((e) => e.set && ("x" in e.set || "y" in e.set)); say(!m.length, m.length ? `${m.map(title).slice(0, 3).join(", ")}: not at the same place as on wake.` : "Wake and always-on line up."); } else say(true, "Always-on shows the band's own clock.");
     for (const s of ["wake", "aod"]) for (const e of this.all(s)) { const f = e.font && this.fonts.get(e.font); if (f && f.miss) { const t = [e.text, e.unit, e.ownD, e.ownM, e.am, e.pm, e.type === "date" && e.lang === "tr" && /[WM]/.test(e.fmt) ? "ğış" : ""].join(""), l = [...new Set([...t])].filter((c) => f.miss.includes(c)); if (l.length && s === "wake") say(false, `${f.name} has no ${l.join(" ")}; another font fills in.`); } }
@@ -377,10 +378,11 @@ export class Maker {
       if (p.t === "slot") return { t: "slot", x: p.x, y: p.y, options: p.options.map((o) => ({ ...o, icon: im(o.icon), ring: im(o.ring), parts: o.parts.map(out) })) };
       const q = { ...p }; if (p.c) q.im = im(p.c); if (p.frames) q.frames = p.frames.map(im); if (p.unit) q.unit = im(p.unit); return q;
     };
-    const screens = [], W = this.W, H = this.H;
+    const screens = [], W = this.W, H = this.H, heavy = new Map();
     for (const s of P.aod.own ? ["wake", "aod"] : ["wake"]) {
       const l = [];
       for (const p of this.compile(s, 4).parts) {
+        const area = [p.c, p.unit, ...(p.frames || [])].reduce((n, c) => n + (c ? c.width * c.height : 0), 0), root = (this.all(s).find((e) => e.id === p.of) || {}); heavy.set(root.link || p.of, (heavy.get(root.link || p.of) || 0) + area);
         if (p.t !== "img") { l.push(out(p)); continue; }
         // only the part of a fixed picture that is on the screen and not empty
         const k = inked(p.c); if (!k) continue;
@@ -391,6 +393,10 @@ export class Maker {
     }
     const bytes = packFace({ id: P.face, title: P.name.trim() || "My Face", preview: im(this.still("wake")), screens });
     const f = parseFace(bytes); if (f.warnings.length || f.screens[0].elements.length !== screens[0].length) throw new Error("The finished face didn't pass its own check. " + (f.warnings[0] || ""));
+    // the biggest faces known to install are about 3 MB
+    const mb = bytes.length / 1048576, top = [...heavy].sort((a, b) => b[1] - a[1])[0], most = top && [...P.wake, ...this.all("aod")].find((e) => e.id === top[0]);
+    const size = mb < 0.95 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB`;
+    if (mb > 3.2) checks.unshift({ ok: false, msg: `The file is ${size}. The band may not take more than about 3 MB${most ? `: make ${title(most)} smaller or give it fewer pictures` : ""}.` }); else checks.push({ ok: true, msg: `The file is ${size}.` });
     return { bytes, checks, parts: screens.map((s) => s.length) };
   }
   starters() {

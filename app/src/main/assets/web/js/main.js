@@ -147,7 +147,7 @@ window.Facet = {
   mkInsets(t, b) { maker.ins = { t, b }; maker.dirty = true; },
   mkSet(k, v) { maker.set(k, v); }, mkAdd(w) { maker.add(w); }, mkAct(n, a) { maker.act(n, a); }, mkShow(s) { maker.show(s); }, mkFonts(l) { maker.setFonts(l); },
   mkStarters() { maker.prepareStarters().then((list) => post({ type: "mkstarters", list })); },
-  mkCheck() { post({ type: "mkcheck", list: maker.check() }); },
+  mkCheck() { if (!maker.P) return; maker.build().then((r) => r.checks, () => maker.check()).then((list) => post({ type: "mkcheck", list })); },
   mkBuild() { if (!maker.P) return; const P = maker.P; maker.save(true); maker.build().then((r) => post({ type: "mkbuilt", id: P.id, name: P.name, face: P.face, checks: r.checks, data: b64bytes(r.bytes) })).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
   /** Reads a face without running it (for the library). */
   async inspect(url, key) { try { post({ type: "info", ok: true, ...info(parseFace(await get(url)), key) }); } catch (e) { post({ type: "info", ok: false, id: key, error: e.message }); } },

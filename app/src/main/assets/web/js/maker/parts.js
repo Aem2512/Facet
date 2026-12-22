@@ -244,7 +244,7 @@ export const TYPES = {
         if (f <= 0) return;
         g.translate(hw, hh); g.rotate(t + { right: 0, left: Math.PI, up: -Math.PI / 2, down: Math.PI / 2 }[e.dir || "right"]);
         const box = (a, l) => { g.beginPath(); g.roundRect(a - L / 2, -B / 2, l, B, Math.min(e.corner, B / 2, l / 2)); g.fill(); };
-        if (seg > 1) { const one = (L - (seg - 1) * e.gap) / seg; for (let i = 0; i < Math.round(f * seg); i++) box(i * (one + e.gap), one); } else box(0, Math.max(Math.min(L, 2 * Math.min(e.corner, B / 2)), f * L));
+        if (seg > 1) { const gap = Math.min(e.gap, (L / seg) * 0.6), one = (L - (seg - 1) * gap) / seg; for (let i = 0; i < Math.round(f * seg); i++) box(i * (one + gap), one); } else box(0, Math.max(Math.min(L, 2 * Math.min(e.corner, B / 2)), f * L));
       });
       const gb = [hw - e.w / 2, hh - e.h / 2, e.w, e.h], frames = [], values = [];
       for (let i = 0; i < N; i++) { frames.push(finish(cut(i / (N - 1)), e, gb)); values.push(i === 0 ? Math.min(0, min) : Math.ceil(min + ((max - min) * i) / (N - 1) - 1e-6)); }

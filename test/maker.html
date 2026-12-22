@@ -21,11 +21,28 @@ async function compare(P, name, shots) {
   // a ring's moving end is drawn by the browser; what is in the file must be exact
   let rings = 0; const plain = (d) => { for (let k = 0; k < d.length; k += 4) if (!d[k + 3]) d[k] = d[k + 1] = d[k + 2] = 0; return d; };
   for (const p of mk.compile("wake", 4).parts) if (p.t === "arc") { const w = [...f.widgets.values()].find((k) => k.type === 4 && k.src === p.src && k.px === p.px && k.from === p.from && k.sweep === p.sweep && k.radius === p.r), a = w && plain(f.images.get(w.ref).get()), b = plain(p.c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, p.c.width, p.c.height).data); rings += !a || a.length !== b.length || a.some((v, k) => v !== b[k]) ? 1000 : 1; }
+  const lost = [...mk.cache.values()].filter((c) => c.bad); if (lost.length) throw new Error("not drawn: " + lost.map((c) => c.bad.message).join("; "));
   results.push({ rings, name, kb: Math.round(r.bytes.length / 1024), ms, worst, diff, parts: r.parts, checks: r.checks.filter((c) => !c.ok).map((c) => c.msg) }); return f;
 }
 try {
   await mk.boot;
   if (q.get("t") !== "0") for (const t of TEMPLATES) if (t.id !== "blank") await compare(t.make(Maker.blank()), t.id, true);
+  // every setting of every element at its ends, then many random mixes: each must draw (nothing is built here)
+  const sweep = +(q.get("sweep") || 0);
+  if (sweep) {
+    const P = Maker.blank("band11"); mk.P = mk.P || P; const env = { W: 212, H: 520, fonts: mk.fonts, aod: false }, tries = {}, t0 = performance.now(); let id = 0;
+    const list = (e) => settings(e, env).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets", "x", "y"].includes(r.k));
+    const put = (e, k, v) => { if (k === "curve") e.bend = v ? 5000 / v : 0; else e[k] = v; };
+    const ends = (r) => r.t === "slider" ? [r.min, r.max] : r.t === "pick" ? r.o.map((o) => o[0]) : r.t === "switch" ? [true, false] : r.t === "color" && r.none ? [null] : [];
+    const draw = (e, note) => { for (const aod of [false, true]) { if (aod && e.type === "film") continue; tries[e.type] = (tries[e.type] || 0) + 1; mk.cache.clear(); mk.draw1({ ...e, id: "s" + id++ }, aod, 1); const c = [...mk.cache.values()][0]; if (c.bad) { results.push({ name: e.type, error: note + ": " + c.bad.message }); log("FAIL " + e.type + " " + note + " " + c.bad.message); } } };
+    for (const type of Object.keys(TYPES)) {
+      const base = make(type, { x: 106, y: 260 });
+      for (const r of list(base)) for (const v of ends(r)) { const e = structuredClone(base); put(e, r.k, v); draw(e, `${r.k}=${v}`); for (const r2 of list(e)) if (r2.t === "slider" && r2.k !== r.k) { const e2 = structuredClone(e); put(e2, r2.k, r2.max); if (Math.random() < 0.12) draw(e2, `${r.k}=${v} ${r2.k}=${r2.max}`); } }
+      await new Promise((r) => setTimeout(r));
+    }
+    for (let k = 0; k < sweep && performance.now() - t0 < 50000; k++) { const e = make(Object.keys(TYPES)[k % Object.keys(TYPES).length], { x: 106, y: 260 }), note = []; for (let z = 0; z < 8; z++) { const l = list(e).filter((r) => ends(r).length), r = l[Math.floor(Math.random() * l.length)]; if (!r) break; const E = ends(r), v = E[Math.floor(Math.random() * E.length)]; put(e, r.k, v); note.push(`${r.k}=${v}`); } draw(e, note.join(" ")); if (k % 50 === 0) await new Promise((r) => setTimeout(r)); }
+    window.sweep = { tries, sec: Math.round((performance.now() - t0) / 1000) };
+  }
   // random settings on every element, on both screens
   const n = +(q.get("n") || 0), pickOne = (l) => l[Math.floor(Math.random() * l.length)];
   for (let k = 0; k < n; k++) {
