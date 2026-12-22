@@ -105,6 +105,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Show
 import io.github.suqi8.coui.kmp.icon.extended.Theme
 import io.github.suqi8.coui.kmp.icon.extended.Timer
 import io.github.suqi8.coui.kmp.icon.extended.Tune
+import io.github.suqi8.coui.kmp.icon.extended.Update
 import io.github.suqi8.coui.kmp.icon.extended.VolumeOff
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
@@ -489,8 +490,13 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
             item { SectionHeader("About") }
             item {
                 GroupCard {
-                    ArrowPreference(title = "What's New", onClick = { go(Sub.Notes) }, startAction = tile(COUIIcons.Notes, 0xFF12A150), cardListPosition = cardListPositionOf(0, 2))
-                    ArrowPreference(title = "Licenses", onClick = { go(Sub.Licenses) }, startAction = tile(COUIIcons.File, 0xFF6B7280), cardListPosition = cardListPositionOf(1, 2))
+                    val update = remember(host.resumed) { Updater.available(host) }
+                    ArrowPreference(
+                        title = "Updates", statusText = if (update) Updater.label(Updater.latest(host)) else Updater.current(host), showRedDot = update,
+                        onClick = { go(Sub.Updates) }, startAction = tile(COUIIcons.Update, 0xFF2F7DF6), cardListPosition = cardListPositionOf(0, 3),
+                    )
+                    ArrowPreference(title = "Version History", onClick = { go(Sub.Notes) }, startAction = tile(COUIIcons.Notes, 0xFF12A150), cardListPosition = cardListPositionOf(1, 3))
+                    ArrowPreference(title = "Licenses", onClick = { go(Sub.Licenses) }, startAction = tile(COUIIcons.File, 0xFF6B7280), cardListPosition = cardListPositionOf(2, 3))
                 }
             }
             item { Credits() }
@@ -523,7 +529,7 @@ private fun Credits() {
             Text("@Aem2512", fontSize = 15.sp, color = dim)
         }
         Text("Facet $version · GPL-3.0", fontSize = 12.sp, color = dim)
-        Text("Goes online only for the Store; faces never can. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+        Text("Goes online only for the Store and updates; faces never can. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
     }
 }
 
@@ -706,7 +712,7 @@ fun NotesPage(back: () -> Unit) {
             emptyList()
         }
     }
-    Page(title = "What's New", onBack = back, immersive = true) {
+    Page(title = "Version History", onBack = back, immersive = true) {
         PageList { notes.forEach { (v, t) -> item { SectionHeader(v) }; item { Note(t) } } }
     }
 }

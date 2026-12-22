@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
     private var queue = ArrayDeque<Pair<String, ByteArray>>()
     private var waiting = false
     var goHome by mutableStateOf(0)
+    var toUpdates by mutableStateOf(0)
+    var resumed by mutableStateOf(0)                // counts returns, so pages re-read permissions
     var sharePicture = false
     val store = StoreState()
 
@@ -35,12 +37,17 @@ class MainActivity : ComponentActivity() {
         awake(Prefs.on(this, "awake", false))
         setContent { FacetApp(this, band) }
         if (!Prefs.on(this, "samples", false)) samples()
-        if (savedInstanceState == null) take(intent)
+        Updater.schedule(this, false)
+        if (savedInstanceState == null) {
+            take(intent)
+            if (intent?.getStringExtra("page") == "updates") toUpdates++
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         take(intent)
+        if (intent.getStringExtra("page") == "updates") toUpdates++
     }
 
     override fun onPause() {
@@ -51,6 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         band.resume()
+        resumed++
     }
 
     fun bars(theme: String) {

@@ -27,7 +27,7 @@ class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
 /**
  * The online catalog: one JSON file and small pictures in Facet's own repository, faces from GitHub releases.
- * This is the only code in the app that goes online, only for the Store, and only to GitHub.
+ * Besides Updater.java this is the only code in the app that goes online, and only to GitHub.
  */
 object Store {
     private const val BASE = "https://raw.githubusercontent.com/Aem2512/Facet/main/store/"

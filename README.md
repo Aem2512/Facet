@@ -14,7 +14,7 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 - **One button** on the Band page. Hold it to choose what it does.
 - **Inspect**: load, Lua console, packed files and scripts, for people who make faces.
 
-Faces run in a sandbox without network access. The app goes online only for the Store, and only to GitHub.
+Faces run in a sandbox without network access. The app goes online only for the Store and its updates, and only to GitHub.
 
 ## Limits
 Fonts, speed and rare functions can differ from the real band. The numbers under Inspect are measured on the phone.

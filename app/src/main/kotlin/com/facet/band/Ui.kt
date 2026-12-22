@@ -109,7 +109,7 @@ import io.github.tianli0.coui17.patterns.floatingHalo
 import io.github.tianli0.coui17.patterns.pageContainerColor
 
 enum class Tab { Band, Faces, Data, Settings }
-enum class Sub { Inspect, Look, Notes, Licenses }
+enum class Sub { Inspect, Look, Updates, Notes, Licenses }
 
 /** Everything the one button on the Band page can do. */
 enum class Act(val title: String, val icon: ImageVector) {
@@ -171,6 +171,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     LaunchedEffect(dark, band.ready) { band.theme(dark) }
     LaunchedEffect(band.ready) { if (band.ready) host.next() }
     LaunchedEffect(host.goHome) { if (host.goHome > 0) { sub = null; tab = Tab.Band } }
+    LaunchedEffect(host.toUpdates) { if (host.toUpdates > 0) { tab = Tab.Settings; sub = Sub.Updates } }
     LaunchedEffect(tab, sub, top, nav) {
         if (tab == Tab.Data && sub == null) band.layout("peek", (top + 6.dp).value.toInt(), (panel + 6.dp).value.toInt())
         else if (tab == Tab.Band) band.layout("home", (top + 84.dp).value.toInt(), (nav + 176.dp).value.toInt())
@@ -235,6 +236,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                     when (s) {
                         Sub.Inspect -> InspectPage(host, band) { sub = null }
                         Sub.Look -> LookPage(band) { sub = null }
+                        Sub.Updates -> UpdatesPage(host) { sub = null }
                         Sub.Notes -> NotesPage { sub = null }
                         Sub.Licenses -> LicensesPage { sub = null }
                         null -> when (t) {
