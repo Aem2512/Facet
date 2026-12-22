@@ -261,7 +261,8 @@ class Band(private val app: Context) {
         @JavascriptInterface
         fun post(s: String) {
             val o = try { JSONObject(s) } catch (_: Exception) { return }
-            main.post { got(o) }
+            // whatever the page says, it can't close the app
+            main.post { try { got(o) } catch (e: Exception) { android.util.Log.e("Facet", "message ${o.optString("type")}", e) } }
         }
     }
 

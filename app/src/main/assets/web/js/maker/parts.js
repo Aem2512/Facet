@@ -161,6 +161,7 @@ export function outline(g, kind, w, h, r) {
 
 /** A stretch of a ring with round ends, from angle a over s degrees (0 = up, clockwise). */
 function band(g, r, w, a, s, round = true) {
+  w = Math.min(w, r);
   const k = round ? Math.min(w / 2, (Math.abs(rad(s)) * (r - w / 2)) / 2) : 0, off = (k / Math.max(1, r - w / 2)) * Math.sign(s || 1), A = rad(a - 90) + off, B = rad(a + s - 90) - off;
   if (Math.abs(s) >= 360) { g.beginPath(); g.arc(0, 0, r, 0, P2); g.arc(0, 0, Math.max(0, r - w), 0, P2, true); g.fill(); return; }
   g.beginPath(); g.lineWidth = w; g.lineCap = round ? "round" : "butt"; g.arc(0, 0, r - w / 2, A, B, s < 0); g.stroke();
@@ -390,7 +391,7 @@ const HANDS = [["hour", "Hours"], ["minute", "Minutes"], ["second", "Seconds"]];
 
 /** The rows of an element: [{ name, rows }]. Values are filled in by the editor. */
 export function settings(e, env) {
-  const f = env.fonts.get(e.font), out = [], ty = e.type, S = (name, ...rows) => { const r = rows.flat().filter(Boolean); if (r.length) out.push({ name, rows: r }); };
+  const f = env.fonts.get(e.font), out = [], ty = e.type, S = (name, ...rows) => { const r = rows.flat(9).filter(Boolean); if (r.length) out.push({ name, rows: r }); };
   const bend = ["time", "date", "ampm", "text"].includes(ty) && !(ty === "time" && e.layout === "stack");
   const font = [{ k: "font", t: "font", l: "Font" }, sl("size", "Size", 8, ty === "time" ? 240 : 160), f && f.w ? sl("weight", "Thickness", Math.round(f.w[0]), Math.round(f.w[1]), 10) : null, sl("track", "Letter Spacing", -20, 60, 1, "%"), sw("italic", "Slanted")];
   const srcs = (l) => pk("src", "Shows", l.map((k) => [k, SRC[k].n]));

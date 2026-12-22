@@ -70,4 +70,5 @@ elif part == "settings":
     tap("Updates"); shot("updates", 3); tap("Check Now"); shot("checked", 8); back(); tab(0); shot("home_silver", 6); tab(2); swipe(360, 1300, 360, 900, 500); shot("data", 5)
 else:
     at(0.5, 0.093); shot("inspect", 6); at(0.5, 0.145); shot("console", 4); at(0.8, 0.145); shot("files", 4); at(0.3, 0.212); shot("file", 25); back(); at(0.3, 0.274); shot("picture", 7)
+print("bad messages:", len(re.findall(r"E Facet ", sh("logcat", "-d"))))
 print("crashes:", len(re.findall("FATAL EXCEPTION", sh("logcat", "-d"))))

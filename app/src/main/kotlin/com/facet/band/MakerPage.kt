@@ -226,7 +226,7 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
     var part by rememberSaveable { mutableIntStateOf(0) }
     var group by remember { mutableStateOf("Content") }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
-    val tall by animateFloatAsState(if (big) 0.66f else 0.45f, spring(dampingRatio = 1f, stiffness = 320f), label = "panel")
+    val tall by animateFloatAsState(if (big) 0.66f else 0.43f, spring(dampingRatio = 1f, stiffness = 320f), label = "panel")
     val scope = rememberCoroutineScope()
     var target by remember { mutableStateOf("asset") }
     val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { withContext(Dispatchers.IO) { m.takePictures(listOf(u)) }.firstOrNull()?.let { m.set(target, it) } ?: run { m.problem = "This picture could not be read." } } }
