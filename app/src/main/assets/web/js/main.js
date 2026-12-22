@@ -67,7 +67,7 @@ setInterval(() => { if (sleepAfter && visible && sim.face && sim.state === "ON" 
 
 // ------------------------------------------------------------------ fingers
 const fingers = new Map();
-let mode = null, vx = 0, lastTap = 0, pinch = 0, movedFar = 0;
+let mode = null, vx = 0, pinch = 0, movedFar = 0;
 const at = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId); touched = performance.now();
@@ -101,7 +101,7 @@ const up = (kind) => (e) => {
   if (mode === "face") { const p = stage.pick(x, y, true) || { x: -1, y: -1 }; sim.pointer(kind, p.x, p.y); }
   else if (mode === "turn") {
     stage.release(vx);
-    if (movedFar < 8) { const now = performance.now(); if (now - lastTap < 320) { stage.reset(); lastTap = 0; } else lastTap = now; }
+    if (movedFar < 8) stage.reset();                                    // a tap beside the screen turns the band back to you
   }
   if (!fingers.size) mode = null; else if (mode === "pinch") mode = "none";
 };

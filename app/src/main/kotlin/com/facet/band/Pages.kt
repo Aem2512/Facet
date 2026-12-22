@@ -241,17 +241,21 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
     }
     var name by remember { mutableStateOf("") }
     LaunchedEffect(renaming) { renaming?.let { name = it.name } }
-    FormDialog(
-        show = renaming != null, title = "Rename", confirmText = "Save", confirmEnabled = name.isNotBlank(), cancelText = "Cancel",
-        onConfirm = { renaming?.let { band.rename(it.id, name) }; renaming = null }, onDismiss = { renaming = null },
-    ) { TextInput(value = name, onValueChange = { name = it }, label = "Name", showClearButton = true) }
+    Solid {
+        FormDialog(
+            show = renaming != null, title = "Rename", confirmText = "Save", confirmEnabled = name.isNotBlank(), cancelText = "Cancel",
+            onConfirm = { renaming?.let { band.rename(it.id, name) }; renaming = null }, onDismiss = { renaming = null },
+        ) { TextInput(value = name, onValueChange = { name = it }, label = "Name", showClearButton = true) }
+    }
     var gone by remember { mutableStateOf("") }
     if (deleting != null) gone = deleting!!.name
-    ConfirmDialog(
-        show = deleting != null, title = "Delete $gone?", message = "The face is removed from Facet. The file you imported it from stays where it is.",
-        confirmText = "Delete", cancelText = "Cancel", destructive = true,
-        onConfirm = { deleting?.let { band.delete(it.id) }; deleting = null }, onDismiss = { deleting = null },
-    )
+    Solid {
+        ConfirmDialog(
+            show = deleting != null, title = "Delete $gone?", message = "The face is removed from Facet. The file you imported it from stays where it is.",
+            confirmText = "Delete", cancelText = "Cancel", destructive = true,
+            onConfirm = { deleting?.let { band.delete(it.id) }; deleting = null }, onDismiss = { deleting = null },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -373,10 +377,12 @@ fun DataPage(band: Band, height: Dp) {
     }
     var date by remember { mutableStateOf(DateValue(2026, 1, 1)) }
     LaunchedEffect(askDate) { if (askDate) date = DateValue(t.year, t.monthValue, t.dayOfMonth) }
-    FormDialog(
-        show = askDate, title = "Date", confirmText = "Set", cancelText = "Cancel",
-        onConfirm = { band.date(date.year, date.month, date.day); askDate = false }, onDismiss = { askDate = false },
-    ) { DatePicker(value = date, onValueChange = { date = it }, yearRange = 2020..2045, modifier = Modifier.fillMaxWidth()) }
+    Solid {
+        FormDialog(
+            show = askDate, title = "Date", confirmText = "Set", cancelText = "Cancel",
+            onConfirm = { band.date(date.year, date.month, date.day); askDate = false }, onDismiss = { askDate = false },
+        ) { DatePicker(value = date, onValueChange = { date = it }, yearRange = 2020..2045, modifier = Modifier.fillMaxWidth()) }
+    }
 }
 
 @Composable
@@ -477,12 +483,14 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
             item { Credits() }
         }
     }
-    ChoiceDialog(
-        show = ask != 0, title = if (ask == 2) "Double Tap" else "Tap", selected = if (ask == 2) twice else tap,
-        entries = Act.entries.filter { ask != 1 || it != Act.None }.map { ChoiceEntry(it, it.title, icon = it.icon) },
-        onSelect = { if (ask == 2) { twice = it; Prefs.set(host, "act2", it.name) } else { tap = it; Prefs.set(host, "act", it.name) } },
-        onDismiss = { ask = 0 },
-    )
+    Solid {
+        ChoiceDialog(
+            show = ask != 0, title = if (ask == 2) "Double Tap" else "Tap", selected = if (ask == 2) twice else tap,
+            entries = Act.entries.filter { ask != 1 || it != Act.None }.map { ChoiceEntry(it, it.title, icon = it.icon) },
+            onSelect = { if (ask == 2) { twice = it; Prefs.set(host, "act2", it.name) } else { tap = it; Prefs.set(host, "act", it.name) } },
+            onDismiss = { ask = 0 },
+        )
+    }
 }
 
 @Composable

@@ -272,19 +272,25 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
         var last by remember { mutableStateOf<Slot?>(null) }
         if (asked != null) last = asked
         last?.let { s ->
-            ChoiceDialog(
-                show = asked != null,
-                title = "Show Here",
-                entries = s.options.mapIndexed { i, n -> ChoiceEntry(i, OPTION[n] ?: n) },
-                selected = s.sel,
-                onSelect = { band.slot(s.ref, it) },
-                onDismiss = { band.askSlot = null },
-            )
+            Solid {
+                ChoiceDialog(
+                    show = asked != null,
+                    title = "Show Here",
+                    entries = s.options.mapIndexed { i, n -> ChoiceEntry(i, OPTION[n] ?: n) },
+                    selected = s.sel,
+                    onSelect = { band.slot(s.ref, it) },
+                    onDismiss = { band.askSlot = null },
+                )
+            }
         }
     }
 }
 
 private val OPTION = mapOf("NOOP" to "Nothing", "Heartrate" to "Heart Rate", "StandUp" to "Standing", "SpO2" to "Blood Oxygen", "Calorie" to "Calories", "Sport" to "Workout")
+
+/** Dialogs get a solid panel: always readable over the moving band, and no blur to redraw behind them. */
+@Composable
+fun Solid(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBlurEnabled provides false, content = content)
 
 // ---------------------------------------------------------------- the Band page
 
@@ -346,14 +352,16 @@ private fun BandPage(band: Band, inspect: () -> Unit, pick: () -> Unit, run: (Ac
             )
         }
     }
-    ChoiceDialog(
-        show = choose,
-        title = "Action Button",
-        entries = Act.entries.filter { it != Act.None }.map { ChoiceEntry(it, it.title, icon = it.icon) },
-        selected = tap,
-        onSelect = { tap = it; Prefs.set(ctx, "act", it.name) },
-        onDismiss = { choose = false },
-    )
+    Solid {
+        ChoiceDialog(
+            show = choose,
+            title = "Action Button",
+            entries = Act.entries.filter { it != Act.None }.map { ChoiceEntry(it, it.title, icon = it.icon) },
+            selected = tap,
+            onSelect = { tap = it; Prefs.set(ctx, "act", it.name) },
+            onDismiss = { choose = false },
+        )
+    }
 }
 
 @Composable

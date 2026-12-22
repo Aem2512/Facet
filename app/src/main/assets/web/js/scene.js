@@ -98,6 +98,7 @@ export class Stage {
       black: new THREE.MeshPhysicalMaterial({ color: 0x030304, metalness: 0, roughness: 0.16, envMapIntensity: 0.55, clearcoat: 1, clearcoatRoughness: 0.05 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.045, envMapIntensity: 0.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02 }),
       strap: new THREE.MeshPhysicalMaterial({ color: 0x17181b, metalness: 0, roughness: 0.62, envMapIntensity: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0x888888 }),
+      sensor: new THREE.MeshPhysicalMaterial({ color: 0x060607, metalness: 0, roughness: 0.3, envMapIntensity: 0.18, clearcoat: 0.4, clearcoatRoughness: 0.2 }),
       led: new THREE.MeshBasicMaterial({ color: 0x31ff7a, toneMapped: false }),
     };
     this.screenMat = new THREE.MeshBasicMaterial({ toneMapped: false });
@@ -119,7 +120,7 @@ export class Stage {
     this.screen = new THREE.Mesh(sg, this.screenMat); this.screen.position.z = 0.0485; m.add(this.screen);
     const glass = new THREE.Mesh(slab(w + 2 * bz, h + 2 * bz, r + bz, 0.05, 0.036, 12), M.glass); glass.position.z = 0.006; glass.renderOrder = 3; m.add(glass);
     // back: sensor window with its green lights
-    const ring = Math.min(w, h) * 0.34, sensor = new THREE.Mesh(new THREE.CylinderGeometry(ring, ring * 1.05, 0.05, 48), M.black);
+    const ring = Math.min(w, h) * 0.34, sensor = new THREE.Mesh(new THREE.CylinderGeometry(ring, ring * 1.05, 0.05, 48), M.sensor);
     sensor.rotation.x = Math.PI / 2; sensor.position.z = -depth - 0.015; m.add(sensor);
     for (const x of [-0.34, 0.34]) { const l = new THREE.Mesh(new THREE.SphereGeometry(ring * 0.11, 16, 12), M.led); l.scale.z = 0.3; l.position.set(0, x * ring, -depth - 0.04); m.add(l); }
     // strap: leaves the ends and curls back around the wrist
@@ -217,7 +218,7 @@ export class Stage {
     const f = 1 - this.flat.v, on = this.on.v, sc = this.sc.v * this.zoom.v * (1 + this.lift.v * 0.03);
     this.pivot.rotation.set((this.rx.v + this.gx.v) * f - this.lift.v * 0.05 * f, (this.ry.v + this.gy.v) * f + extra, 0);
     this.pivot.position.set(this.px.v, this.py.v, 0); this.pivot.scale.setScalar(sc);
-    this.rim.color.copy(this.avg); this.rim.intensity = on * 9 * (0.25 + (this.lum || 0) * 2);
+    this.rim.color.copy(this.avg); this.rim.intensity = Math.max(0, Math.cos(this.pivot.rotation.y)) * on * 9 * (0.25 + (this.lum || 0) * 2);
     const gs = this.dim ? Math.max(this.dim.w, this.dim.h) * sc : 1, wide = this.dim ? Math.max(this.dim.w * 2.9, this.dim.h * 1.12) * sc : 1;
     this.glow.scale.set(wide * 1.5, gs * 2.1, 1); this.glow.position.set(this.px.v, this.py.v, -2.4); this.glow.material.color.copy(this.avg);
     this.glow.visible = this.shade.visible = !!this.dim;
