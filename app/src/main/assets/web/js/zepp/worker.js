@@ -4,7 +4,7 @@ import { decodeTga, pictureInfo } from "./tga.js";
 
 const say = self.postMessage.bind(self), RealDate = Date, later = self.setTimeout.bind(self), stopLater = self.clearTimeout.bind(self), W = 192, H = 490;
 // what a face has no business with
-for (const k of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches", "BroadcastChannel", "Worker", "WebTransport", "Notification", "postMessage", "close"]) try { Object.defineProperty(self, k, { value: undefined, configurable: false }); } catch { /* not there */ }
+for (const k of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "indexedDB", "caches", "BroadcastChannel", "Worker", "WebTransport", "Notification", "postMessage", "close"]) for (let o = self; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) if (o === self || Object.prototype.hasOwnProperty.call(o, k)) try { Object.defineProperty(o, k, { value: undefined, configurable: false }); } catch { /* fixed by the browser */ }
 
 let files = new Map(), V = {}, offset = 0, speed = 1, realAt = RealDate.now(), fs = {}, appCode = null, code = "", run = null, base = null, dirty = true, marks = false, vRev = 0;
 const now = () => realAt + offset + (RealDate.now() - realAt) * speed;

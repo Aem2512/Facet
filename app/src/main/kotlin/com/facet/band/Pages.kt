@@ -306,6 +306,7 @@ private fun FaceTile(f: Face, on: Boolean, version: Int, open: () -> Unit, menu:
             }
         }
         Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        if (f.device.endsWith(" 7")) Text("Band 7", fontSize = 11.sp, maxLines = 1, color = COUITheme.colorScheme.onSurfaceSecondary)
         GlassMenu(show = more, entries = menu, onDismiss = { more = false })
     }
 }
