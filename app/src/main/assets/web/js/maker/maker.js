@@ -322,7 +322,20 @@ export class Maker {
     if (type === "tap" && a) o.opts = [a]; if (type === "time" && a) o.layout = a; if (b) Object.assign(o, JSON.parse(b));
     const e = make(type, o), l = this.state === "wake" ? this.P.wake : this.P.aod.els;
     if (type === "bg") { const i = l.findIndex((k) => k.type === "bg"); if (i >= 0) { this.sel = l[i].id; this.tell(true); return; } l.unshift(e); } else l.push(e);
-    this.sel = e.id; this.sync(); this.need().then(() => { this.refresh(); this.tell(true); this.save(); });
+    this.sel = e.id; this.sync(); this.need().then(() => { this.refresh(); if (!b && !["bg", "hand", "dial"].includes(type)) { this.free(e); this.sync(); this.refresh(); } this.tell(true); this.save(); });
+  }
+  /** Moves a new part up or down to where it covers the others least, as near to the middle as it can. */
+  free(e) {
+    const b = this.cur.boxes.get(e.id); if (!b) return;
+    const other = [...this.cur.boxes].filter(([id, o]) => id !== e.id && !o.fixed && o.w * o.h < this.W * this.H * 0.6).map(([, o]) => o), R = this.P.dev === "pro" ? 48 : this.W / 2;
+    const cost = (dy) => {
+      const y = b.y + dy; let c = Math.abs(dy) * 0.4;
+      for (const o of other) c += (Math.max(0, Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x)) * Math.max(0, Math.min(y + b.h + 4, o.y + o.h) - Math.max(y - 4, o.y)) * 900) / (b.w * b.h);
+      for (const [px, py] of [[b.x, y], [b.x + b.w, y], [b.x, y + b.h], [b.x + b.w, y + b.h]]) { const cx = Math.min(Math.max(px, R), this.W - R), cy = Math.min(Math.max(py, R), this.H - R); if (Math.hypot(px - cx, py - cy) > R - 4) c += 400; }
+      return c;
+    };
+    let best = 0, low = cost(0); for (let dy = -this.H / 2; dy <= this.H / 2; dy += 2) { const c = cost(dy); if (c < low - 1e-6) { low = c; best = dy; } }
+    e.y = Math.round(e.y + best);
   }
   act(name, arg) {
     const P = this.P; if (!P) return; let arg2 = null; if (name === "nudge") { arg2 = arg; arg = null; } if (name === "undo") return this.undo(); if (name === "redo") return this.redo();

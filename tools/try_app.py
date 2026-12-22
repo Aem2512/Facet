@@ -48,7 +48,7 @@ elif part == "maker":
     at(0.5, 0.28); shot("time_selected", 4); tap("Font"); tap("Font", last=True); shot("fonts", 5); tap("Outfit"); time.sleep(3); back(); shot("font_changed", 3)
     tap("Always-On"); shot("aod", 4); tap("Outline"); shot("outline", 3); tap("Wake"); time.sleep(1); tap("All Parts"); tap("Face"); shot("checks", 5)
     tap("Layers"); shot("layers", 3); tap("Add"); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
-    tap("“Facet”"); time.sleep(1); at(0.3, 0.73); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); tap("Colour", last=True); shot("colours", 5); back()
+    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); tap("Colour", last=True); shot("colours", 5); back()
     tap("All Parts"); swipe(360, 1400, 360, 1150, 300); tap("Icon"); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12); button(); shot("built_aod", 4)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)

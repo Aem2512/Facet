@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -215,6 +216,9 @@ private sealed interface Sheet {
     data class Many(val row: MkRow) : Sheet
 }
 
+/** Keeps touches on empty spots from reaching the face behind. */
+private fun Modifier.solid() = pointerInput(Unit) { detectTapGestures { } }
+
 @Composable
 fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
     val m = band.maker
@@ -251,7 +255,7 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().solid().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BackArrow(back)
             Text(s?.name.orEmpty(), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
             ToolbarIcon(COUIIcons.Undo, "Undo", { m.act("undo") }, enabled = s?.undo == true)
@@ -275,7 +279,7 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
                 Text(m.problem.orEmpty(), fontSize = 13.sp, textAlign = TextAlign.Center, color = Color.White, modifier = Modifier.padding(16.dp).background(Color(0xE6C23B30), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp))
             }
         }
-        Column(Modifier.fillMaxWidth().height((screen * tall).dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pageContainerColor())) {
+        Column(Modifier.fillMaxWidth().height((screen * tall).dp).solid().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pageContainerColor())) {
             Box(
                 Modifier.fillMaxWidth().height(22.dp).clickable { big = !big }.pointerInput(Unit) { detectVerticalDragGestures { _, d -> if (d < -6) big = true else if (d > 6) big = false } },
                 contentAlignment = Alignment.Center,
