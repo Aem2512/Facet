@@ -1,10 +1,13 @@
 // The band in 3D: metal body, glass, strap, studio lights, and the face as its lit screen.
 import * as THREE from "three";
+import { BEZEL, RIM, GLASS, pill, buildBody, buildStrap, weave, backPrint, chips } from "./band.js";
 
 export const BODIES = {
+  black: { c: 0x1b1c1f, m: 0.55, r: 0.46 },
   graphite: { c: 0x5b5e66, m: 1, r: 0.32 }, silver: { c: 0xd2d5da, m: 1, r: 0.24 }, gold: { c: 0xd8b98c, m: 1, r: 0.26 },
   rose: { c: 0xd9a79b, m: 1, r: 0.27 }, ceramic: { c: 0xf4f3f0, m: 0.05, r: 0.16 }, midnight: { c: 0x1c2740, m: 0.9, r: 0.3 },
 };
+export const FABRICS = { loop: 0x6e7076, loopgrey: 0xb9bcc2, loopnavy: 0x5c74ad, loopgreen: 0x7f9a78, looporange: 0xf08a4b, loopsand: 0xd8c6a2 };
 export const STRAPS = {
   black: 0x17181b, white: 0xe9e8e4, orange: 0xf2682a, navy: 0x24365f, green: 0x5d7a5c, pink: 0xe7a9b4, sand: 0xcdb892, purple: 0x7a68b8, none: null,
 };
@@ -19,38 +22,6 @@ class Spring {                                                          // criti
     return true;
   }
   jump(v) { this.v = this.to = v; this.d = 0; }
-}
-
-function pill(w, h, r) {
-  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
-  r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4);
-  s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-  s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-  s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-  s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-  return s;
-}
-function slab(w, h, r, depth, bevel, seg = 10) {
-  const g = new THREE.ExtrudeGeometry(pill(w - 2 * bevel, h - 2 * bevel, Math.max(0.01, r - bevel)), { depth: Math.max(0.001, depth - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: seg, curveSegments: 48 });
-  g.translate(0, 0, bevel);                                             // back at z = 0, front at z = depth
-  return g;
-}
-/** A flat band with rounded edges, bent along a curve in the y-z plane. */
-function ribbon(points, width, thick) {
-  const cs = [], n = 6, r = thick * 0.48;
-  const corner = (cx, cy, a0) => { for (let i = 0; i <= n; i++) { const a = a0 + (Math.PI / 2) * (i / n); cs.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
-  corner(0.5, thick / 2 - r, 0); corner(-0.5, thick / 2 - r, Math.PI / 2); corner(-0.5, -thick / 2 + r, Math.PI); corner(0.5, -thick / 2 + r, Math.PI * 1.5);
-  const pos = [], idx = [], m = cs.length;
-  points.forEach((p, i) => {
-    const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
-    const ty = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(ty, tz) || 1, ny = -tz / l, nz = ty / l;
-    const wd = width(i / (points.length - 1));
-    for (const [u, v] of cs) { const x = Math.sign(u) * (wd / 2 - 0.5 + Math.abs(u) - r) ; pos.push(x + 0, p[0] + ny * v, p[1] + nz * v); }
-    if (i) for (let k = 0; k < m; k++) { const A = (i - 1) * m + k, B = (i - 1) * m + ((k + 1) % m), C = i * m + k, D = i * m + ((k + 1) % m); idx.push(A, C, B, B, C, D); }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return g;
 }
 
 function studio(renderer) {                                             // soft boxes, for long clean reflections
@@ -92,15 +63,37 @@ export class Stage {
     this.rx = new Spring(0, 7); this.ry = new Spring(0, 7); this.gx = new Spring(0, 12); this.gy = new Spring(0, 12);
     this.px = new Spring(0, 8); this.py = new Spring(0, 8); this.sc = new Spring(0.72, 8); this.zoom = new Spring(1, 9); this.on = new Spring(0, 6); this.flat = new Spring(0, 7); this.lift = new Spring(0, 6);
     this.spin = null; this.avg = new THREE.Color(0, 0, 0); this.glowTo = new THREE.Color(0, 0, 0);
-    this.body = "graphite"; this.strap = "black"; this.layoutName = "home"; this.dark = true; this.dirty = true; this.last = performance.now();
+    this.body = "black"; this.strap = "loop"; this.layoutName = "home"; this.dark = true; this.dirty = true; this.last = performance.now();
     this.mats = {
       body: new THREE.MeshPhysicalMaterial({ color: 0x3a3c41, metalness: 0.95, roughness: 0.34, envMapIntensity: 1.15, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
-      black: new THREE.MeshPhysicalMaterial({ color: 0x030304, metalness: 0, roughness: 0.16, envMapIntensity: 0.55, clearcoat: 1, clearcoatRoughness: 0.05 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.045, envMapIntensity: 0.4, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02 }),
+      black: new THREE.MeshPhysicalMaterial({ color: 0x030304, metalness: 0, roughness: 0.16, envMapIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.045, envMapIntensity: 0.13, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02 }),
       strap: new THREE.MeshPhysicalMaterial({ color: 0x17181b, metalness: 0, roughness: 0.62, envMapIntensity: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0x888888 }),
       sensor: new THREE.MeshPhysicalMaterial({ color: 0x060607, metalness: 0, roughness: 0.3, envMapIntensity: 0.18, clearcoat: 0.4, clearcoatRoughness: 0.2 }),
-      led: new THREE.MeshBasicMaterial({ color: 0x31ff7a, toneMapped: false }),
+      edge: new THREE.MeshPhysicalMaterial({ color: 0x55575c, metalness: 1, roughness: 0.22, envMapIntensity: 1.2 }),
+      lug: new THREE.MeshPhysicalMaterial({ color: 0xb9b6b0, metalness: 1, roughness: 0.36, envMapIntensity: 1.15 }),
+      under: new THREE.MeshBasicMaterial({ color: 0x000000 }),
+      groove: new THREE.MeshBasicMaterial({ color: 0x030303 }),
+      contact: new THREE.MeshPhysicalMaterial({ color: 0x9a9a9c, metalness: 1, roughness: 0.42 }),
+      window: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.05, envMapIntensity: 0.35, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      tab: new THREE.MeshPhysicalMaterial({ color: 0x1a1b1d, metalness: 0, roughness: 0.8, envMapIntensity: 0.5, sheen: 0.4, sheenRoughness: 0.7 }),
     };
+    const W = weave(), P = backPrint(), plate = { color: 0x232427, metalness: 0, roughness: 0.62, envMapIntensity: 0.55 };
+    this.mats.fabric = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: W.map, bumpMap: W.bump, bumpScale: 5, metalness: 0, roughness: 0.92, envMapIntensity: 0.6, sheen: 0.35, sheenRoughness: 0.5, sheenColor: 0x9a9da6 });
+    this.mats.back = new THREE.MeshPhysicalMaterial(plate);
+    this.mats.backFlat = new THREE.MeshPhysicalMaterial({ ...plate, color: 0x3e4045, map: P.map, bumpMap: P.bump, bumpScale: 1.4 });
+    this.mats.chips = new THREE.MeshBasicMaterial({ map: chips(), color: 0xbfbfbf });
+    // seen from behind, the far side of the strap fades away so the back stays in view
+    this.open = { value: 0 };
+    for (const m of [this.mats.fabric, this.mats.tab, this.mats.strap]) {
+      m.side = THREE.DoubleSide;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uOpen = this.open;
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vDeep;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDeep = -position.z;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDeep;\nuniform float uOpen;")
+          .replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - uOpen * smoothstep(0.95, 1.75, vDeep);\nif (diffuseColor.a < 0.02) discard;\n#include <opaque_fragment>");
+      };
+    }
     this.screenMat = new THREE.MeshBasicMaterial({ toneMapped: false });
     this.ray = new THREE.Raycaster();
   }
@@ -109,43 +102,34 @@ export class Stage {
   device(d, tex) {
     if (this.model) { this.pivot.remove(this.model); this.model.traverse((o) => o.geometry && o.geometry.dispose()); }
     const u = d.h / d.w > 1.7 ? 3.3 / d.h : 2.75 / Math.max(d.h, d.w * 1.06);   // world units per pixel
-    const w = d.w * u, h = d.h * u, r = d.r * u, bz = Math.min(w, h) * 0.055, m = this.model = new THREE.Group(), M = this.mats;
-    this.dim = { w: w + 4.6 * bz, h: h + 4.6 * bz, u, d };
-    const depth = 0.46, W = w + 4.6 * bz, H = h + 4.6 * bz, R = r + 2.3 * bz;
-    const body = new THREE.Mesh(slab(W, H, R, depth, 0.15, 18), M.body); body.position.z = -depth; m.add(body);
-    const plate = new THREE.Mesh(slab(w + 2 * bz, h + 2 * bz, r + bz, 0.075, 0.034, 10), M.black); plate.position.z = -0.028; m.add(plate);
+    const w = d.w * u, h = d.h * u, r = d.r * u, m = this.model = new THREE.Group(), M = this.mats, gz = GLASS;
+    const body = buildBody(d, u, M), B = (this.build = body.userData); m.add(body);
+    this.dim = { w: B.W, h: B.H, u, d };
     const sg = new THREE.ShapeGeometry(pill(w, h, r), 48), p = sg.attributes.position, uv = sg.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
     this.screenMat.map = tex; this.screenMat.needsUpdate = true;
-    this.screen = new THREE.Mesh(sg, this.screenMat); this.screen.position.z = 0.0485; m.add(this.screen);
-    const glass = new THREE.Mesh(slab(w + 2 * bz, h + 2 * bz, r + bz, 0.05, 0.036, 12), M.glass); glass.position.z = 0.006; glass.renderOrder = 3; m.add(glass);
-    // back: sensor window with its green lights
-    const ring = Math.min(w, h) * 0.34, sensor = new THREE.Mesh(new THREE.CylinderGeometry(ring, ring * 1.05, 0.05, 48), M.sensor);
-    sensor.rotation.x = Math.PI / 2; sensor.position.z = -depth - 0.015; m.add(sensor);
-    for (const x of [-0.34, 0.34]) { const l = new THREE.Mesh(new THREE.SphereGeometry(ring * 0.11, 16, 12), M.led); l.scale.z = 0.3; l.position.set(0, x * ring, -depth - 0.04); m.add(l); }
-    // strap: leaves the ends and curls back around the wrist
-    this.straps = new THREE.Group(); m.add(this.straps);
-    const sw = Math.min(W * 0.93, 2.1), y0 = H / 2 - Math.min(R, H * 0.3), z0 = -depth * 0.56, ry = 1.25, rz = 1.75;
-    for (const dir of [1, -1]) {
-      const pts = [];
-      for (let i = 0; i <= 44; i++) {
-        const t = i / 44, a = Math.max(0, t * 2.75 - 0.55), run = Math.min(1, t * 5) * (H / 2 - y0 + 0.02);
-        pts.push([dir * (y0 + run + ry * Math.sin(a) * 0.82), z0 - rz * (1 - Math.cos(a))]);
-      }
-      if (dir < 0) pts.reverse();
-      const taper = (t) => { const q = dir > 0 ? t : 1 - t; return sw * (1 - 0.13 * Math.min(1, Math.max(0, q - 0.12) * 1.6)); };
-      this.straps.add(new THREE.Mesh(ribbon(pts, taper, 0.2), M.strap));
-    }
+    this.screen = new THREE.Mesh(sg, this.screenMat); this.screen.position.z = gz + 0.0012; m.add(this.screen);
+    const over = new THREE.Mesh(new THREE.ShapeGeometry(pill(B.w - 0.15, B.h - 0.15, r + BEZEL * u - 0.075), 40), M.glass); over.position.z = gz + 0.0024; over.renderOrder = 3; m.add(over);
+    this.strapKind = null;
     this.pivot.add(m);
     this.finish(this.body, this.strap); this.resize(true);
   }
   finish(body, strap) {
-    this.body = BODIES[body] ? body : "graphite"; this.strap = strap in STRAPS ? strap : "black";
+    this.body = BODIES[body] ? body : "black"; this.strap = strap in STRAPS || strap in FABRICS ? strap : "loop";
     const b = BODIES[this.body], M = this.mats;
     M.body.color.setHex(b.c); M.body.metalness = b.m; M.body.roughness = b.r; M.body.clearcoat = b.m < 0.5 ? 1 : 0.25; M.body.clearcoatRoughness = b.m < 0.5 ? 0.08 : 0.4;
-    const s = STRAPS[this.strap];
-    if (this.straps) this.straps.visible = s !== null;
-    if (s !== null) { M.strap.color.setHex(s); M.strap.sheenColor.setHex(s).lerp(new THREE.Color(0xffffff), 0.12); }
+    M.edge.color.setHex(b.c).lerp(new THREE.Color(0xffffff), 0.28);
+    const dark = this.body === "black" || this.body === "graphite" || this.body === "midnight";
+    M.back.color.setHex(dark ? 0x232427 : 0xb8babd); M.backFlat.color.setHex(dark ? 0x3e4045 : 0xffffff);
+    M.lug.color.setHex(this.body === "gold" ? 0xd8b98c : this.body === "rose" ? 0xd9a79b : 0xb9b6b0);
+    const fab = FABRICS[this.strap], s = fab === undefined ? STRAPS[this.strap] : null, kind = fab !== undefined ? "fabric" : s === null ? "none" : "rubber";
+    if (this.model && this.strapKind !== kind) {
+      if (this.straps) { this.model.remove(this.straps); this.straps.traverse((o) => o.geometry && o.geometry.dispose()); this.straps = null; }
+      if (kind !== "none") { this.straps = buildStrap(kind, this.build, M); this.model.add(this.straps); }
+      this.strapKind = kind;
+    }
+    if (kind === "fabric") { M.fabric.color.setHex(fab); M.fabric.sheenColor.setHex(fab); M.tab.color.setHex(fab).multiplyScalar(0.12); }
+    else if (kind === "rubber") { M.strap.color.setHex(s); M.strap.sheenColor.setHex(s).lerp(new THREE.Color(0xffffff), 0.12); }
     this.dirty = true;
   }
 
@@ -218,6 +202,9 @@ export class Stage {
     const f = 1 - this.flat.v, on = this.on.v, sc = this.sc.v * this.zoom.v * (1 + this.lift.v * 0.03);
     this.pivot.rotation.set((this.rx.v + this.gx.v) * f - this.lift.v * 0.05 * f, (this.ry.v + this.gy.v) * f + extra, 0);
     this.pivot.position.set(this.px.v, this.py.v, 0); this.pivot.scale.setScalar(sc);
+    const away = -Math.cos(this.pivot.rotation.x) * Math.cos(this.pivot.rotation.y), op = Math.max(0, Math.min(1, (away + 0.05) / 0.5));
+    this.open.value = op * op * (3 - 2 * op);
+    for (const m of [this.mats.fabric, this.mats.tab, this.mats.strap]) if (m.transparent !== op > 0) { m.transparent = op > 0; m.needsUpdate = true; }
     this.rim.color.copy(this.avg); this.rim.intensity = Math.max(0, Math.cos(this.pivot.rotation.y)) * on * 9 * (0.25 + (this.lum || 0) * 2);
     const gs = this.dim ? Math.max(this.dim.w, this.dim.h) * sc : 1, wide = this.dim ? Math.max(this.dim.w * 2.9, this.dim.h * 1.12) * sc : 1;
     this.glow.scale.set(wide * 1.5, gs * 2.1, 1); this.glow.position.set(this.px.v, this.py.v, -2.4); this.glow.material.color.copy(this.avg);

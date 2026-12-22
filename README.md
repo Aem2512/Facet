@@ -6,14 +6,15 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 
 ## Features
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
+- **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.
 - **Runs both kinds of face**: native ones (digits, rings, hands, complications) and Lua ones (LVGL, animations, touch, timers).
-- **3D band**: drag beside the screen to turn it, pinch to zoom, tilt the phone and it leans with you. Six cases, eight straps, or a flat view.
+- **3D band**: drag beside the screen to turn it, pinch to zoom, tilt the phone and it leans with you. Modelled on a real Smart Band 11, with woven or silicone straps, or a flat view.
 - **Always-on display**, waking up, long-press editing of a face's parts, and vibration.
 - **Data**: set the time, date and speed, health values, weather, battery and more.
 - **One button** on the Band page. Hold it to choose what it does.
 - **Inspect**: load, Lua console, packed files and scripts, for people who make faces.
 
-Faces run in a sandbox and the app has no internet permission.
+Faces run in a sandbox without network access. The app goes online only for the Store, and only to GitHub.
 
 ## Limits
 Fonts, speed and rare functions can differ from the real band. The numbers under Inspect are measured on the phone.

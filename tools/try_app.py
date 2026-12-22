@@ -43,6 +43,9 @@ if part == "home":
     button(); shot("aod", 3); button(); shot("wake", 3)
     swipe(60, 900, 330, 930, 300); shot("turned", 0.2); time.sleep(4)
     button(hold=True); shot("choose", 7); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
+elif part == "store":
+    tab(1); shot("faces", 3); tap("Store"); shot("store", 12); shot("store_later", 6); tap("Abyss"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
+    tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
 elif part == "faces":
     tab(1); shot("faces", 4)
     p = find("Zoom Dial")

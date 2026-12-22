@@ -190,6 +190,9 @@ private fun rememberPreview(f: Face, version: Int): ImageBitmap? {
 @Composable
 fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -> Unit, inspect: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    var part by rememberSaveable { mutableIntStateOf(0) }
+    val shop = host.store
+    if (part == 1) StoreLoader(shop)
     var renaming by remember { mutableStateOf<Face?>(null) }
     var deleting by remember { mutableStateOf<Face?>(null) }
     var exporting by remember { mutableStateOf<Face?>(null) }
@@ -206,16 +209,23 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
     val shown = band.faces.filter { query.isBlank() || it.name.contains(query.trim(), true) || it.file.contains(query.trim(), true) }
     Page(title = "Faces", immersive = true, actions = { ToolbarIcon(COUIIcons.Add, "Import", pick) }) {
         PageList {
+            item(key = "part") {
+                TabRow(tabs = listOf("Library", "Store"), selectedTabIndex = part, onTabSelected = { part = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 6.dp))
+            }
             item(key = "search") {
                 SearchBar(
-                    query = query, onQueryChange = { query = it }, onSearch = {}, onExpandedChange = {}, label = "Search faces",
+                    query = query, onQueryChange = { query = it }, onSearch = {}, onExpandedChange = {}, label = if (part == 1) "Search the Store" else "Search faces",
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
+            }
+            if (part == 1) {
+                store(band, shop, query)
+                return@PageList
             }
             if (shown.isEmpty()) item(key = "empty") {
                 EmptyMessage(
                     title = if (band.faces.isEmpty()) "No faces yet" else "Nothing found",
-                    subtitle = if (band.faces.isEmpty()) "Tap + to import .bin, .face or zip files." else "Try another name.",
+                    subtitle = if (band.faces.isEmpty()) "Get one in the Store, or tap + to import .bin, .face or zip files." else "Try another name.",
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -241,6 +251,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
             }
         }
     }
+    StoreDetail(band, host, shop)
     var name by remember { mutableStateOf("") }
     LaunchedEffect(renaming) { renaming?.let { name = it.name } }
     Solid {
@@ -419,8 +430,8 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
     var sleep by remember { mutableIntStateOf(Prefs.int(host, "sleep", 0)) }
     val sleeps = listOf(0 to "Never", 5 to "5 Seconds", 10 to "10 Seconds", 20 to "20 Seconds", 60 to "1 Minute")
     val themes = listOf("system" to "Follow System", "light" to "Light", "dark" to "Dark")
-    val body = Prefs.str(host, "body", "graphite")
-    val strap = Prefs.str(host, "strap", "black")
+    val body = Prefs.str(host, "body", "black")
+    val strap = Prefs.str(host, "strap", "loop")
     Page(title = "Settings", immersive = true) {
         PageList {
             item { SectionHeader("Action Button") }
@@ -512,7 +523,7 @@ private fun Credits() {
             Text("@Aem2512", fontSize = 15.sp, color = dim)
         }
         Text("Facet $version · GPL-3.0", fontSize = 12.sp, color = dim)
-        Text("Works without internet access. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+        Text("Goes online only for the Store; faces never can. Not made by or for Xiaomi.", fontSize = 12.sp, color = dim, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
     }
 }
 
@@ -521,10 +532,13 @@ private fun Credits() {
 class Finish(val key: String, val name: String, val color: Long)
 
 val BODIES = listOf(
+    Finish("black", "Black", 0xFF26272A),
     Finish("graphite", "Graphite", 0xFF5B5E66), Finish("silver", "Silver", 0xFFD2D5DA), Finish("gold", "Gold", 0xFFD8B98C),
     Finish("rose", "Rose", 0xFFD9A79B), Finish("ceramic", "Ceramic", 0xFFF4F3F0), Finish("midnight", "Midnight", 0xFF2A3A60),
 )
 val STRAPS = listOf(
+    Finish("loop", "Woven Black", 0xFF3A3B40), Finish("loopgrey", "Woven Grey", 0xFF8C8F96), Finish("loopnavy", "Woven Navy", 0xFF3B4B75),
+    Finish("loopgreen", "Woven Green", 0xFF566B50), Finish("looporange", "Woven Orange", 0xFFC0632B), Finish("loopsand", "Woven Sand", 0xFFB5A17A),
     Finish("black", "Black", 0xFF17181B), Finish("white", "White", 0xFFE9E8E4), Finish("orange", "Orange", 0xFFF2682A), Finish("navy", "Navy", 0xFF24365F),
     Finish("green", "Green", 0xFF5D7A5C), Finish("pink", "Pink", 0xFFE7A9B4), Finish("sand", "Sand", 0xFFCDB892), Finish("purple", "Purple", 0xFF7A68B8), Finish("none", "No Strap", 0x00000000),
 )
@@ -532,8 +546,8 @@ val STRAPS = listOf(
 @Composable
 fun LookPage(band: Band, back: () -> Unit) {
     val ctx = LocalContext.current
-    var body by remember { mutableStateOf(Prefs.str(ctx, "body", "graphite")) }
-    var strap by remember { mutableStateOf(Prefs.str(ctx, "strap", "black")) }
+    var body by remember { mutableStateOf(Prefs.str(ctx, "body", "black")) }
+    var strap by remember { mutableStateOf(Prefs.str(ctx, "strap", "loop")) }
     Page(title = "Case and Strap", onBack = back, immersive = true) {
         PageList {
             item { SectionHeader("Case") }
@@ -707,6 +721,7 @@ fun LicensesPage(back: () -> Unit) {
             item { Note("three.js by its authors (MIT): the 3D band.") }
             item { Note("wasmoon by Gabriel Francisco and Lua 5.4 by Lua.org, PUC-Rio (MIT): runs the faces' scripts.") }
             item { Note("band-face-viewer by hassan-xsf (MIT): its LVGL model was the starting point of Facet's.") }
+            item { Note("Store faces: Hassan Shakil (MIT) and Emre (GPL-3.0). Each face names its maker and license.") }
             item { Note("Xiaomi, Mi Band and ColorOS are trademarks of their owners. Facet has no connection to them. Watch faces belong to the people who made them.") }
         }
     }

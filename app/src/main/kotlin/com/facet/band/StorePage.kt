@@ -1,0 +1,246 @@
+package com.facet.band
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.cardListPositionOf
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.WindowDropdownPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.tianli0.coui17.patterns.EmptyMessage
+import io.github.tianli0.coui17.patterns.ErrorState
+import io.github.tianli0.coui17.patterns.GroupCard
+import io.github.tianli0.coui17.patterns.LoadingState
+import io.github.tianli0.coui17.patterns.PageDefaults
+import io.github.tianli0.coui17.patterns.PanelSheet
+import io.github.tianli0.coui17.patterns.SectionHeader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** What the Store part of the Faces page knows; lives as long as the activity. */
+class StoreState {
+    var catalog by mutableStateOf<Catalog?>(null)
+    var failed by mutableStateOf(false)
+    var attempt by mutableIntStateOf(0)
+    var dev by mutableStateOf("band10")
+    var category by mutableStateOf("")
+    var detail by mutableStateOf<StoreFace?>(null)
+    var fresh = false
+    val busy = mutableStateMapOf<String, Float>()              // file sha to progress
+
+    fun get(host: MainActivity, f: StoreFile, name: String) {
+        if (f.sha in busy) return
+        busy[f.sha] = 0f
+        Thread {
+            var shown = 0
+            val b = try {
+                Store.download(f) { p -> val q = (p * 100).toInt(); if (q >= shown + 4) { shown = q; host.runOnUiThread { if (f.sha in busy) busy[f.sha] = p } } }
+            } catch (_: Exception) {
+                null
+            }
+            host.runOnUiThread {
+                busy.remove(f.sha)
+                if (b == null) host.band.say("$name could not be downloaded.", 6000) else { detail = null; host.enqueue(listOf(f.name to b), true) }
+            }
+        }.start()
+    }
+}
+
+/** Loads the catalog while the Store is on screen: the last one at once, then a fresh one. */
+@Composable
+fun StoreLoader(s: StoreState) {
+    val ctx = LocalContext.current
+    LaunchedEffect(s.attempt) {
+        if (s.dev.isEmpty()) s.dev = "band10"
+        if (s.catalog == null) s.catalog = withContext(Dispatchers.IO) { Store.last(ctx) }
+        if (s.fresh) return@LaunchedEffect
+        s.failed = false
+        try {
+            s.catalog = withContext(Dispatchers.IO) { Store.fetch(ctx) }
+            s.fresh = true
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            s.failed = true
+        }
+    }
+}
+
+private fun web(ctx: Context, u: Uri) {
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
+}
+
+private fun shape(d: StoreDevice) = GenericShape { z, _ ->
+    val r = z.width * d.r / d.w
+    addRoundRect(RoundRect(0f, 0f, z.width, z.height, CornerRadius(r, r)))
+}
+
+@Composable
+private fun Preview(f: StoreFace, d: StoreDevice, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val path = if (d.h < d.w * 1.7f) f.picPro ?: f.pic else f.pic
+    val pic by produceState(Store.cachedPicture(path)?.asImageBitmap(), path) {
+        if (value == null) value = withContext(Dispatchers.IO) { Store.picture(ctx, path) }?.asImageBitmap()
+    }
+    val shape = remember(d.id) { shape(d) }
+    Box(modifier.aspectRatio(d.w.toFloat() / d.h, matchHeightConstraintsFirst = true).clip(shape).background(Color.Black)) {
+        AnimatedContent(pic, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "preview") { p ->
+            if (p != null) Image(p, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else Spacer(Modifier.fillMaxSize())
+        }
+    }
+}
+
+fun LazyListScope.store(band: Band, s: StoreState, query: String) {
+    val cat = s.catalog
+    if (cat == null) {
+        item(key = "wait") {
+            Box(Modifier.fillMaxWidth().height(320.dp)) {
+                if (s.failed) ErrorState(title = "The Store can't be reached", message = "Check your internet connection.", retryLabel = "Try Again", onRetry = { s.attempt++ })
+                else LoadingState("Opening the Store")
+            }
+        }
+        sites()
+        return
+    }
+    val dev = cat.devices.firstOrNull { it.id == s.dev } ?: cat.devices.first()
+    val here = cat.faces.filter { f -> f.files.any { it.dev == dev.id } }
+    val categories = here.map { it.category }.distinct()
+    val on = s.category.takeIf { it in categories }.orEmpty()
+    val q = query.trim()
+    val shown = here.filter { (on.isEmpty() || it.category == on) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
+    item(key = "dev") {
+        GroupCard(bottom = 12.dp) {
+            WindowDropdownPreference(
+                items = cat.devices.map { it.name }, selectedIndex = cat.devices.indexOf(dev), title = "Your Band",
+                onSelectedIndexChange = { s.dev = cat.devices[it].id }, cardListPosition = cardListPositionOf(0, 1),
+            )
+        }
+    }
+    item(key = "cats") {
+        LazyRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), contentPadding = PaddingValues(horizontal = PageDefaults.CardGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "all") { Chip(selected = on.isEmpty(), onClick = { s.category = "" }, label = "All") }
+            items(categories, key = { it }) { c -> Chip(selected = on == c, onClick = { s.category = if (on == c) "" else c }, label = c) }
+        }
+    }
+    if (shown.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
+    items(shown.chunked(3), key = { r -> "s" + r.joinToString { it.id } }) { row ->
+        Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (f in row) Box(Modifier.weight(1f)) { Tile(f, dev, f.files.any { x -> x.dev == dev.id && band.faces.any { it.id == x.libraryId } }) { s.detail = f } }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    sites()
+}
+
+private fun LazyListScope.sites() {
+    item(key = "webhead") { SectionHeader("More on the Web") }
+    item(key = "web") {
+        val ctx = LocalContext.current
+        GroupCard {
+            val n = Store.SITES.size + 1
+            Store.SITES.forEachIndexed { i, (t, d, u) -> ArrowPreference(title = t, summary = d, onClick = { web(ctx, u) }, cardListPosition = cardListPositionOf(i, n)) }
+            ArrowPreference(title = "Submit Your Own Face", summary = "Offer it for this Store", onClick = { web(ctx, Store.SUBMIT) }, cardListPosition = cardListPositionOf(n - 1, n))
+        }
+        Text(
+            "These open in your browser. Faces you download there open in Facet with Open with, Share or +.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary,
+            modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun Tile(f: StoreFace, d: StoreDevice, have: Boolean, open: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(COUITheme.colorScheme.surfaceContainer).clickable(onClick = open).padding(vertical = 14.dp, horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(if (d.h < d.w * 1.7f) 120.dp else 148.dp), contentAlignment = Alignment.Center) { Preview(f, d, Modifier) }
+        Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(if (have) "Added" else f.author, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (have) COUITheme.colorScheme.primary else COUITheme.colorScheme.onSurfaceSecondary)
+    }
+}
+
+/** One face up close: what it is, who made it, and Get. */
+@Composable
+fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
+    val ctx = LocalContext.current
+    var last by remember { mutableStateOf<StoreFace?>(null) }
+    if (s.detail != null) last = s.detail
+    val f = last ?: return
+    val dev = s.catalog?.devices?.firstOrNull { it.id == s.dev } ?: return
+    val files = f.files.filter { it.dev == dev.id }
+    Solid {
+        PanelSheet(show = s.detail != null, title = f.name, onDismissRequest = { s.detail = null }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Preview(f, dev, Modifier.height(270.dp))
+                Text(f.description, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter, vertical = 16.dp))
+                GroupCard {
+                    files.forEachIndexed { i, x ->
+                        val have = band.faces.any { it.id == x.libraryId }
+                        val p = s.busy[x.sha]
+                        ArrowPreference(
+                            title = when { p != null -> "Downloading ${(p * 100).toInt()}%"; have -> "Open"; else -> "Get" },
+                            summary = listOfNotNull(x.label, String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0)).joinToString(" · "),
+                            onClick = { if (have) { s.detail = null; band.open(x.libraryId); host.goHome++ } else s.get(host, x, f.name) },
+                            cardListPosition = cardListPositionOf(i, files.size),
+                        )
+                    }
+                }
+                GroupCard {
+                    ArrowPreference(title = "Made By", statusText = f.author, onClick = { web(ctx, Uri.parse(f.authorUrl)) }, cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(title = "Source", statusText = f.license, onClick = { web(ctx, Uri.parse(f.source)) }, cardListPosition = cardListPositionOf(1, 2))
+                }
+            }
+        }
+    }
+}

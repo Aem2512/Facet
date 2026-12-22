@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private var waiting = false
     var goHome by mutableStateOf(0)
     var sharePicture = false
+    val store = StoreState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,7 +112,7 @@ class MainActivity : ComponentActivity() {
     private var show = false
     private var lastFace: Face? = null
 
-    private fun enqueue(l: List<Pair<String, ByteArray>>, open: Boolean) {
+    fun enqueue(l: List<Pair<String, ByteArray>>, open: Boolean) {
         queue.addAll(l)
         show = show || open
         next()

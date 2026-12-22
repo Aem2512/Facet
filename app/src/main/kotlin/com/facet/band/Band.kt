@@ -87,6 +87,7 @@ class Band(private val app: Context) {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 allowFileAccess = false
+                blockNetworkLoads = true            // faces run their own code, and none of it may go online
                 allowContentAccess = false
                 setGeolocationEnabled(false)
                 cacheMode = WebSettings.LOAD_NO_CACHE
@@ -230,7 +231,7 @@ class Band(private val app: Context) {
 
     private fun start() {
         val on = { k: String, d: Boolean -> Prefs.on(app, k, d) }
-        js("Facet.values(${JSONObject(values)});Facet.finish(${q(Prefs.str(app, "body", "graphite"))},${q(Prefs.str(app, "strap", "black"))});Facet.theme($dark);" +
+        js("Facet.values(${JSONObject(values)});Facet.finish(${q(Prefs.str(app, "body", "black"))},${q(Prefs.str(app, "strap", "loop"))});Facet.theme($dark);" +
             "Facet.layout('${view.first}',${view.second},${view.third});Facet.flat($flat);Facet.motion(${on("tilt", true)});Facet.raw(${on("sharp", false)});" +
             "Facet.late(${on("late", true)});Facet.marks($marks);Facet.sleep(${Prefs.int(app, "sleep", 0)});Facet.visible($showing);")
         val last = Prefs.str(app, "last", "")
