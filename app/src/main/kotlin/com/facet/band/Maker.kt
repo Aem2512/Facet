@@ -22,9 +22,9 @@ class MkRow(
     val unit: String, val opts: List<Pair<String, String>>, val none: Boolean, val many: Boolean, val own: Boolean,
 )
 class MkGroup(val name: String, val rows: List<MkRow>)
-class MkLayer(val id: String, val name: String, val icon: String, val hidden: Boolean, val linked: Boolean, val changed: Boolean)
+class MkLayer(val id: String, val name: String, val icon: String, val hidden: Boolean, val linked: Boolean, val changed: Boolean, val sub: String?, val group: Boolean, val inside: Boolean)
 class MkSel(val id: String, val type: String, val name: String, val icon: String, val linked: Boolean, val changed: Boolean, val lock: Boolean, val only: Boolean, val groups: List<MkGroup>)
-class MkState(val id: String, val name: String, val aod: Boolean, val undo: Boolean, val redo: Boolean, val layers: List<MkLayer>, val face: List<MkRow>, val night: List<MkRow>, val own: Boolean, val sel: MkSel?)
+class MkState(val id: String, val name: String, val aod: Boolean, val undo: Boolean, val redo: Boolean, val layers: List<MkLayer>, val face: List<MkRow>, val night: List<MkRow>, val own: Boolean, val bond: MkRow?, val sel: MkSel?)
 class MkFont(val id: String, val name: String, val cat: String, val own: Boolean, val file: File?)
 class MkIcon(val id: String, val name: String, val cat: String, val vector: ImageVector)
 class MkStarter(val id: String, val name: String, val about: String, val png: ByteArray, val aod: ByteArray)
@@ -229,8 +229,8 @@ class Maker(private val app: Context, private val band: Band) {
         val s = o.optJSONObject("sel")
         return MkState(
             o.getString("id"), o.optString("name"), o.optString("state") == "aod", o.optBoolean("undo"), o.optBoolean("redo"),
-            (0 until l.length()).map { l.getJSONObject(it) }.map { MkLayer(it.getString("id"), it.optString("name"), it.optString("icon"), it.optBoolean("hidden"), it.optBoolean("linked"), it.optBoolean("changed")) },
-            rows(o.optJSONArray("face")), rows(o.optJSONArray("night")), o.optBoolean("own", true),
+            (0 until l.length()).map { l.getJSONObject(it) }.map { MkLayer(it.getString("id"), it.optString("name"), it.optString("icon"), it.optBoolean("hidden"), it.optBoolean("linked"), it.optBoolean("changed"), it.optString("sub").ifEmpty { null }, it.optBoolean("group"), it.optBoolean("inside")) },
+            rows(o.optJSONArray("face")), rows(o.optJSONArray("night")), o.optBoolean("own", true), o.optJSONObject("bond")?.let { rows(JSONArray().put(it)).first() },
             s?.let { e ->
                 val g = e.getJSONArray("groups")
                 MkSel(

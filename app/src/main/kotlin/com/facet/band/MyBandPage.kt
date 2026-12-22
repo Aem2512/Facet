@@ -158,7 +158,7 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
             item(key = "h2") { SectionHeader("Pairing Key") }
             item(key = "key") {
                 GroupCard {
-                    ArrowPreference(title = "Sign In with Xiaomi", summary = "On Xiaomi's own page, once. Facet gets the band's key and forgets the account.", statusText = if (has) "Key saved" else null, startAction = mark(if (has) COUIIcons.Unlock else COUIIcons.Lock, 0xFFF2682A), onClick = signIn, cardListPosition = cardListPositionOf(0, if (has) 3 else 2))
+                    ArrowPreference(title = "Sign In with Xiaomi", summary = if (has) "Done. The key is saved encrypted on this phone, so you don't sign in again." else "On Xiaomi's own page, once. Facet gets the band's key and forgets the account.", statusText = if (has) "Key saved" else null, startAction = mark(if (has) COUIIcons.Unlock else COUIIcons.Lock, 0xFFF2682A), onClick = signIn, cardListPosition = cardListPositionOf(0, if (has) 3 else 2))
                     ArrowPreference(title = "Enter the Key", summary = "32 digits, if you already have it", startAction = mark(COUIIcons.Notes, 0xFF7A5CF0), enabled = my.current != null, onClick = { text = ""; typing = true }, cardListPosition = cardListPositionOf(1, if (has) 3 else 2))
                     if (has) ArrowPreference(title = "Forget the Key", startAction = mark(COUIIcons.Delete, 0xFFE5483B), onClick = { forgetting = true }, cardListPosition = cardListPositionOf(2, 3))
                 }

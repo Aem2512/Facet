@@ -1,6 +1,7 @@
 // The elements of the maker: what each one draws, which of the band's own parts it becomes, and
 // which settings it has. A part's x and y are relative to the element's place.
 import { shape, finish, trim, inked, canvas, rgb, mix } from "./raster.js";
+import { thin, pace } from "./light.js";
 
 // ------------------------------------------------------------------ what the band can tell a face
 export const SRC = {
@@ -132,7 +133,7 @@ function still(e, env, w, h, fn, gb) {
 function moving(e, env, c, x, y, box) {
   const fx = env.aod ? "none" : e.fx || "none";
   if (fx === "none") return { parts: [{ t: "img", c, x, y }], box };
-  const n = fx === "blink" ? 2 : fx === "spin" ? 24 : 16, amp = fx === "pulse" ? 0.12 : 0, k = fx === "spin" ? Math.hypot(c.width, c.height) / Math.max(c.width, c.height) : 1 + amp, lift = fx === "float" ? 6 : 0;
+  const n = fx === "blink" ? 2 : Math.max(8, Math.min(fx === "spin" ? 24 : 16, Math.round(((e.fxMs || 1200) / 1000) * pace(c.width * c.height)))), amp = fx === "pulse" ? 0.12 : 0, k = fx === "spin" ? Math.hypot(c.width, c.height) / Math.max(c.width, c.height) : 1 + amp, lift = fx === "float" ? 6 : 0;
   const side = fx === "spin" ? Math.ceil(Math.max(c.width, c.height) * k) : 0, w = side || Math.ceil(c.width * k), h = side || Math.ceil(c.height * k) + 2 * lift, frames = [];
   for (let i = 0; i < n; i++) {
     const f = canvas(w, h), g = f.getContext("2d", { willReadFrequently: true }), t = i / n, s = Math.sin(t * P2); g.imageSmoothingQuality = "high";
@@ -316,13 +317,15 @@ export const TYPES = {
       if (e.look === "both") g.drawImage(finish(m, { ...e, look: "hollow", c1: e.lineC || "#ffffff", lineC: null }), 0, 0);
       return moving(e, env, c, -hw, -hh, [-W / 2, -H / 2, W / 2, H / 2]);
     } },
-  film: { n: "Animation", icon: "game", d: { assets: [], w: 100, h: 100, ms: 80, once: false, op: 100 },
+  film: { n: "Animation", icon: "game", d: { assets: [], w: 100, h: 100, ms: 80, fps: "auto", once: false, op: 100 },
     make(e, env) {
       const l = (e.assets || []).map((i) => env.asset(i)).filter(Boolean);
       if (!l.length) return still({ ...INKY, ...e, look: "hollow", line: 1.5, op: 50 }, env, e.w, e.h, (g) => outline(g, "rect", e.w, e.h, 8));
       const w = Math.round(e.w), h = Math.round(e.h), put = (a) => { const c = canvas(w, h), g = c.getContext("2d", { willReadFrequently: true }), k = Math.max(w / a.width, h / a.height); g.imageSmoothingQuality = "high"; g.globalAlpha = (e.op ?? 100) / 100; g.drawImage(a, (w - a.width * k) / 2, (h - a.height * k) / 2, a.width * k, a.height * k); return c; };
       const x = -Math.round(w / 2), y = -Math.round(h / 2), box = [x, y, x + w, y + h];
-      return env.aod || l.length < 2 ? { parts: [{ t: "img", c: put(l[0]), x, y }], box } : { parts: [{ t: "anim", frames: l.map(put), ms: Math.max(16, Math.round(e.ms)), repeat: e.once ? 1 : 0, x, y }], box };
+      if (env.aod || l.length < 2 || env.q < 4) return { parts: [{ t: "img", c: put(l[0]), x, y }], box };
+      const k = thin(l.length, e.ms, Math.min(w, env.W) * Math.min(h, env.H), +e.fps || (e.fps === "all" ? 1000 : 0)), once = new Map(), pic = (a) => once.get(a) || once.set(a, put(a)).get(a);
+      return { parts: [{ t: "anim", frames: k.at.map((i) => pic(l[i])), ms: k.ms, repeat: e.once ? 1 : 0, free: e.fps !== "auto", x, y }], box };
     } },
   bg: { n: "Background", icon: "mountain", d: { ...INKY, kind: "gradient", c1: "#101a33", c2: "#000000", asset: null, dim: 0, blur: 0, zoom: 100 },
     make(e, env) {
@@ -410,7 +413,7 @@ export function settings(e, env) {
   if (ty === "status") c.push(pk("what", "Watches", [["bt", "Phone Connection"], ["lock", "Lock"], ["sleep", "Sleep Mode"]]), pk("when", "Shows When", [["on", "It Is On"], ["off", "It Is Off"]]), { k: "icon", t: "icon", l: "Icon" }, sl("size", "Size", 8, 120));
   if (ty === "shape") c.push(pk("kind", "Shape", [["rect", "Rectangle"], ["pill", "Pill"], ["circle", "Circle"], ["ring", "Ring"], ["triangle", "Triangle"], ["diamond", "Diamond"], ["hexagon", "Hexagon"], ["star", "Star"], ["heart", "Heart"]]), sl("w", "Width", 1, 300), sl("h", "Height", 1, 560), ["rect", "ring"].includes(e.kind) && sl("corner", e.kind === "ring" ? "Thickness" : "Round Corners", 0, 110));
   if (ty === "image") c.push({ k: "asset", t: "image", l: "Picture" }, pk("kind", "Cut Out", [["rect", "Rectangle"], ["circle", "Circle"], ["pill", "Pill"], ["hexagon", "Hexagon"], ["star", "Star"], ["heart", "Heart"]]), sl("w", "Width", 4, 300), sl("h", "Height", 4, 560), e.kind === "rect" && sl("corner", "Round Corners", 0, 110), sl("zoom", "Zoom", 100, 400, 5, "%"));
-  if (ty === "film") c.push({ k: "assets", t: "images", l: "Pictures or a GIF" }, sl("w", "Width", 4, 212), sl("h", "Height", 4, 520), sl("ms", "Time per Picture", 16, 1000, 4, " ms"), sw("once", "Only Once"));
+  if (ty === "film") c.push({ k: "assets", t: "images", l: "Pictures or a GIF" }, sl("w", "Width", 4, 212), sl("h", "Height", 4, 520), sl("ms", "Time per Picture", 16, 1000, 4, " ms"), pk("fps", "Pictures a Second", [["auto", "Best for the Band"], ["6", "Up to 6"], ["10", "Up to 10"], ["15", "Up to 15"], ["20", "Up to 20"], ["all", "All"]]), sw("once", "Only Once"));
   if (ty === "bg") c.push(pk("kind", "Fill", [["color", "Colour"], ["gradient", "Gradient"], ["image", "Picture"]]), e.kind === "image" ? [{ k: "asset", t: "image", l: "Picture" }, sl("zoom", "Zoom", 100, 400, 5, "%"), sl("blur", "Blur", 0, 30)] : co("c1", "Colour"), e.kind === "gradient" && [co("c2", "Second Colour"), pk("gdir", "Direction", [["down", "Down"], ["across", "Across"], ["diagonal", "Diagonal"], ["center", "From the Middle"]])], sl("dim", "Darker", 0, 95, 1, "%"));
   if (ty === "spot") c.push({ k: "opts", t: "multi", l: "Choices on the Band", o: OPEN.map((o) => [o.id, o.n]), s: "The first one shows at the start" }, pk("style", "Style", [["ring", "Ring"], ["round", "Round"], ["plain", "Plain"]]), sl("size", "Size", 44, 120), e.style === "ring" && [sl("thick", "Ring Width", 2, 14), sl("track", "Empty Part", 0, 100, 1, "%")], e.style !== "plain" && sl("plate", "Background", 0, 100, 1, "%"));
   if (ty === "tap") c.push({ k: "opts", t: "multi", l: "Opens", o: OPEN.map((o) => [o.id, o.n]), s: "Pick several to choose on the band" }, sl("w", "Width", 20, 212), sl("h", "Height", 20, 300));

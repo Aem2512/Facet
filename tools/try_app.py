@@ -59,6 +59,10 @@ elif part == "maker2":
 elif part.startswith("maker3"):
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8); at(0.5, 0.28); time.sleep(4)
     tap("Colour"); shot("group", 3); p = find("Colour", True); print("row", p); at(p[0] / 720 if p else 0.5, p[1] / 1600 if p else 0.72); shot("colours", 5); at(0.66, 0.648); shot("picked", 3); swipe(180, 1215, 420, 1215, 500); shot("dragged", 3); back(); shot("coloured", 2)
+elif part == "group":
+    tab(1); time.sleep(3); tap("Make"); time.sleep(14); swipe(600, 560, 100, 560, 500); time.sleep(3); shot("starters", 1); tap("Turning Dials"); shot("editor", 9)
+    tap("Layers"); shot("layers", 3); tap("Group of 6"); shot("group", 4); swipe(200, 420, 260, 470, 500); shot("moved", 3); tap("Parts"); shot("parts", 4); back(); tap("Undo"); time.sleep(2); tap("All Parts"); time.sleep(2)
+    tap("Group Parts"); shot("list", 4); tap("Date"); time.sleep(1); tap("Hours"); shot("ticked", 2); back(); shot("new_group", 4); tap("Try It"); shot("built", 14); button(); shot("built_aod", 4)
 elif part == "band":
     # against a pretend band on this computer (test/java/.../LinkTest serve)
     sh("shell", "pm", "grant", "com.facet.band", "android.permission.BLUETOOTH_CONNECT"); tab(3); time.sleep(3); tap("My Band"); shot("my_band", 4)

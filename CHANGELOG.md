@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0-beta.3
+- Animations are made light for the band. Facet used to write every picture of a GIF in full colour and size, which made the band stutter. Now only the moving part is stored, with 256 colours and at a speed the band can follow. "Pictures a Second" in an animation's settings lets you choose yourself. Open a design with a GIF and tap Try It again to make it light.
+- GIFs play at their real speed, also when their pictures last differently long.
+- Group parts in the face maker: they move, resize, copy, hide and lock together. Tap once for the group, again for a single part. Make one under Layers > Group Parts or in a part's Place settings.
+- New Turning Dials design: the exact minute stands in the capsule, and the turning numbers disappear behind it. A black shape hides what's behind it on the always-on screen too.
+
 ## 1.3.0-beta.2
 - Smart Band 7: its faces run here too, always-on screen, editable parts and taps included. Import the .bin (a zip) like any other face.
 - Install on Band also works with the Band 7. Its key comes with the same sign-in.

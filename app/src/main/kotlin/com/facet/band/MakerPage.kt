@@ -107,6 +107,7 @@ import io.github.suqi8.coui.kmp.icon.extended.ChevronForward
 import io.github.suqi8.coui.kmp.icon.extended.Copy
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.Hide
+import io.github.suqi8.coui.kmp.icon.extended.Layers
 import io.github.suqi8.coui.kmp.icon.extended.Lock
 import io.github.suqi8.coui.kmp.icon.extended.Notes
 import io.github.suqi8.coui.kmp.icon.extended.Ok
@@ -250,6 +251,9 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
     BackHandler { leave() }
     DisposableEffect(Unit) { onDispose { m.close() } }
     LaunchedEffect(s?.sel?.id) { val g = s?.sel?.groups.orEmpty(); if (g.none { it.name == group }) group = g.firstOrNull()?.name ?: "Content"; sheet = null }
+    // closing the list of a group's parts selects the group
+    var bonding by remember { mutableStateOf(false) }
+    LaunchedEffect(sheet) { val b = (sheet as? Sheet.Many)?.row?.k == "@group"; if (bonding && !b) m.act("grouped"); bonding = b }
     LaunchedEffect(m.focus) { if (m.focus > 0) group = s?.sel?.groups?.firstOrNull()?.name ?: group }
     LaunchedEffect(m.problem) { if (m.problem != null) { kotlinx.coroutines.delay(5200); m.problem = null } }
 
@@ -327,6 +331,7 @@ private fun Overview(m: Maker, s: MkState?, part: Int, setPart: (Int) -> Unit, a
             1 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
                 val l = s?.layers.orEmpty()
                 if (l.isEmpty()) item { EmptyMessage(title = if (s?.aod == true) "Nothing here yet" else "The face is empty", subtitle = "Add something, and it shows up here.") }
+                s?.bond?.let { b -> item { GroupCard { ArrowPreference(title = b.label, summary = "Then they move and resize together", startAction = { Icon(COUIIcons.Layers, contentDescription = null, tint = COUITheme.colorScheme.primary, modifier = Modifier.size(22.dp)) }, onClick = { ask(b) }, cardListPosition = cardListPositionOf(0, 1)) } } }
                 item { if (l.isNotEmpty()) GroupCard { l.forEachIndexed { i, x -> LayerRow(m, x, cardListPositionOf(i, l.size)) } } }
                 if (s?.aod == true) item { Text("Parts from Wake stay linked: move or change them there, and they follow here. The eye shows or hides a part.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter)) }
             }
@@ -362,8 +367,8 @@ private fun AddTile(modifier: Modifier, icon: ImageVector?, label: String, add: 
 private fun LayerRow(m: Maker, x: MkLayer, pos: CardListPosition) {
     val dim = if (x.hidden) 0.4f else 1f
     ArrowPreference(
-        title = x.name, summary = if (x.linked) (if (x.changed) "Linked to Wake, changed here" else "Linked to Wake") else null,
-        startAction = { m.icon(x.icon)?.let { Icon(it.vector, contentDescription = null, tint = COUITheme.colorScheme.onSurface.copy(alpha = dim), modifier = Modifier.size(22.dp)) } },
+        title = x.name, summary = if (x.group) x.sub else if (x.linked) (if (x.changed) "Linked to Wake, changed here" else "Linked to Wake") else null,
+        startAction = { (if (x.group) COUIIcons.Layers else m.icon(x.icon)?.vector)?.let { Icon(it, contentDescription = null, tint = COUITheme.colorScheme.onSurface.copy(alpha = dim), modifier = Modifier.padding(start = if (x.inside) 18.dp else 0.dp).size(22.dp)) } },
         endActions = { ToolbarIcon(if (x.hidden) COUIIcons.Hide else COUIIcons.Show, if (x.hidden) "Show" else "Hide", { m.act("eye", x.id) }) },
         onClick = { if (x.hidden) m.act("eye", x.id) else m.act("select", x.id) }, cardListPosition = pos,
     )
@@ -385,7 +390,7 @@ private fun Element(m: Maker, s: MkState, e: MkSel, group: String, setGroup: (St
             ToolbarIcon(COUIIcons.Copy, "Duplicate", { m.act("dup") })
             ToolbarIcon(COUIIcons.Delete, "Delete", { m.act("del") })
         }
-        LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = PageDefaults.CardGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (e.type == "group") Spacer(Modifier.height(8.dp)) else LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), contentPadding = PaddingValues(horizontal = PageDefaults.CardGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(e.groups, key = { it.name }) { g -> Chip(selected = g.name == group, onClick = { setGroup(g.name) }, label = g.name) }
         }
         val rows = (e.groups.firstOrNull { it.name == group } ?: e.groups.firstOrNull())?.rows.orEmpty()
@@ -565,7 +570,7 @@ private fun Sheets(m: Maker, sheet: Sheet?, s: MkState?, close: () -> Unit, addF
                     var on by remember(k) { mutableStateOf(strings(r.v)) }
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
                         r.sub?.let { t -> item { Text(t, fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) } }
-                        item { GroupCard { r.opts.forEachIndexed { i, (id, name) -> CheckboxPreference(title = name, summary = if (on.firstOrNull() == id) "First" else null, checked = id in on, onCheckedChange = { x -> val n = if (x) on + id else on - id; if (n.isNotEmpty()) { on = n; m.set(r.k, n) } }, cardListPosition = cardListPositionOf(i, r.opts.size)) } } }
+                        item { GroupCard { r.opts.forEachIndexed { i, (id, name) -> CheckboxPreference(title = name, summary = if (r.k != "@group" && on.firstOrNull() == id) "First" else null, checked = id in on, onCheckedChange = { x -> val n = if (x) on + id else on - id; if (n.isNotEmpty()) { on = n; m.set(r.k, n) } }, cardListPosition = cardListPositionOf(i, r.opts.size)) } } }
                     }
                 }
             }

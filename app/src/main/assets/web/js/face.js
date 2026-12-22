@@ -6,7 +6,8 @@
 // screen   u32 flag, u32, then 10 pairs of (count, offset): elements, -, pictures, picture
 //          lists, animations, packaged files, names, widgets, editable slots, actions
 // record   u32 id (kind << 24 | index), u32 0, u32 offset, u32 size
-const MAGIC = 0x1234A55A, CMAGIC = 0x5AA521E0;
+const MAGIC = 0x1234A55A;
+export const CMAGIC = 0x5AA521E0;
 const utf8 = new TextDecoder("utf-8");
 
 export const KIND = { IMAGE: 2, LIST: 3, ANIM: 4, FILE: 5, NAME: 6, WIDGET: 7, SLOT: 8, ACTION: 9 };

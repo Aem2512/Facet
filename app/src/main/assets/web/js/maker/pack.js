@@ -3,9 +3,7 @@
 // tools/test_pack.mjs rebuilds such faces from their records and compares every byte.
 //
 // Input: screens of simple parts (see addPart), pictures as { w, h, rgba }.
-import { KIND } from "../face.js";
-
-const CMAGIC = 0x5aa521e0;
+import { KIND, CMAGIC } from "../face.js";
 
 export class Bytes {                                                    // a growing little-endian buffer
   constructor(n = 1 << 16) { this.b = new Uint8Array(n); this.n = 0; this.v = new DataView(this.b.buffer); }
@@ -53,6 +51,14 @@ export function listRecord(ims) {
   out.u8(0).u8(ims.length).u8(4).u8(0).u16(w).u16(h).u32(zs.reduce((n, z) => n + z.length + 4, 0));
   for (const z of zs) out.u32(z.length);
   for (const z of zs) out.raw(z);
+  return out.done();
+}
+/** Pictures of 256 colours that are packed already (light.js). */
+export function indexedRecord(l) {
+  if (l.length > 255) throw new Error("A part has more than 255 pictures.");
+  const n = l.reduce((k, f) => k + f.z.length + 4, 0), out = new Bytes(16 + n).u8(0x10).u8(l.length).u8(4).u8(0).u16(l[0].w).u16(l[0].h).u32(n);
+  for (const f of l) out.u32(f.z.length);
+  for (const f of l) out.raw(f.z);
   return out.done();
 }
 export function nameRecord(a, b) {
@@ -110,7 +116,7 @@ export function packFace({ id, title, preview, screens }) {
   const make = (p) => {
     switch (p.t) {
       case "img": return image(p.im);
-      case "anim": return rec(KIND.ANIM, new Bytes().u32(list(p.frames)).u16(0).u16(p.ms).u16(p.repeat || 0).u16(0).done());
+      case "anim": return rec(KIND.ANIM, new Bytes().u32(p.frames[0].z ? rec(KIND.LIST, indexedRecord(p.frames)) : list(p.frames)).u16(0).u16(p.ms).u16(p.repeat || 0).u16(0).done());
       case "num": {
         const o = src(new Bytes(), p.src).u8(p.digits).u8(0x10 | (p.pad ? 4 : 0) | p.align).u16(0).u16(1000).u32(list(p.frames)).u8(0).u8(clampI8(p.gap || 0) & 255).u16(0);
         return widget(o.u32(p.unit ? image(p.unit) : 0).done());

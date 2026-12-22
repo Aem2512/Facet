@@ -21,9 +21,15 @@ export const TEMPLATES = [
     a("value", { src: "battery", unit: "%", y: 398, size: 22, c1: "#c7ccd6" });
   }),
   T("turn", "Turning Dials", "Rings of numbers that turn to the time", (P, a) => {
-    a("dial", { spin: "second", nums: "60", dia: 408, x: 0, y: 260, size: 17, numIn: 34, n1: 12, l1: 12, w1: 3, n2: 60, l2: 7, w2: 2, op2: 45, c1: "#8d93a0" });
-    a("dial", { spin: "minute", nums: "60", dia: 300, x: 0, y: 260, size: 22, numIn: 36, n1: 12, l1: 14, w1: 3, n2: 60, l2: 8, w2: 2, op2: 45 });
-    a("shape", { kind: "pill", w: 118, h: 42, x: 148, y: 260, look: "hollow", line: 2.5, c1: "#ff8d28" }); a("time", { layout: "h", size: 72, weight: 700, x: 48, y: 260 });
+    // the numbers of the minute ring disappear behind a black shape in the capsule, and the exact
+    // minute stands in their place; everything that must stay lined up is one group
+    const g = "dials", mid = { x: 0, y: 260, g };
+    a("dial", { ...mid, spin: "second", nums: "60", dia: 412, size: 17, numIn: 33, n1: 12, l1: 12, w1: 3, n2: 60, l2: 7, w2: 2, op2: 45, c1: "#8d93a0" });
+    a("dial", { ...mid, spin: "minute", nums: "60", dia: 316, size: 22, numIn: 38, n1: 12, l1: 14, w1: 3, n2: 60, l2: 8, w2: 2, op2: 45 });
+    a("shape", { g, name: "Cover", kind: "pill", w: 51, h: 44, x: 117, y: 260, c1: "#000000" });
+    a("shape", { g, name: "Capsule", kind: "pill", w: 116, h: 46, x: 150, y: 260, look: "hollow", line: 2.5, c1: "#ff8d28" });
+    a("time", { g, layout: "m", size: 30, weight: 700, x: 118, y: 260 });
+    a("time", { g, layout: "h", size: 68, weight: 700, x: 45, y: 260 });
     a("date", { fmt: "W D", size: 20, x: 48, y: 322, c1: "#ff8d28" });
   }),
   T("neon", "Neon", "Glowing lines on black", (P, a) => {

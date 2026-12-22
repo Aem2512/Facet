@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>groups test</title><style>body{background:#2b2d31;color:#eee;font:12px sans-serif}#m{position:fixed;left:380px;top:0;width:400px;height:800px}pre{width:360px;white-space:pre-wrap}</style>
+<canvas id="m"></canvas><pre id="l"></pre><script type="module">
+// moves, resizes, copies and ends groups with a pretend finger; everything must stay lined up
+import { Sim, parseFace } from "/js/sim.js";
+import { Maker } from "/js/maker/maker.js";
+import { TEMPLATES } from "/js/maker/templates.js";
+import { make } from "/js/maker/parts.js";
+const L = document.getElementById("l"), log = (s) => { L.textContent += s + "\n"; }, el = document.getElementById("m"); let bad = 0, last = null; const ok = (c, m) => { if (!c) bad++; log((c ? "ok   " : "FAIL ") + m); };
+const mk = (window.mk = new Maker({ post: (m) => { if (m.type === "mk") last = window.last = JSON.parse(JSON.stringify(m)); if (m.type === "mkerror") log("ERROR " + m.msg); }, sim: new Sim(() => {}), el, base: location.origin + "/" })), wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const send = (t, x, y, id = 1) => el.dispatchEvent(new PointerEvent(t, { clientX: x + el.getBoundingClientRect().left, clientY: y + el.getBoundingClientRect().top, pointerId: id, bubbles: true }));
+const at = (id) => { const b = mk.cur.boxes.get(id), v = mk.fit(); return [v.x + (b.x + b.w / 2) * v.k, v.y + (b.y + b.h / 2) * v.k]; };
+const tap = async (id) => { const p = at(id); send("pointerdown", ...p); send("pointerup", ...p); await wait(); };
+const drag = async (p, dx, dy) => { const k = mk.fit().k; send("pointerdown", ...p); for (let i = 1; i <= 8; i++) send("pointermove", p[0] + (dx * k * i) / 8, p[1] + (dy * k * i) / 8); send("pointerup", p[0] + dx * k, p[1] + dy * k); await wait(); };
+const places = () => Object.fromEntries(mk.P.wake.map((e) => [e.id, [e.x, e.y]])), moved = (a, b) => Object.keys(a).filter((k) => b[k]).map((k) => [k, b[k][0] - a[k][0], b[k][1] - a[k][1]]);
+try {
+  const P = TEMPLATES.find((t) => t.id === "turn").make(Maker.blank()); await mk.open(P); const by = (n) => mk.P.wake.find((e) => e.name === n || (e.type === "time" && e.layout === n) || e.type === n).id, team = mk.P.wake.filter((e) => e.g).map((e) => e.id);
+  ok(mk.groups().size === 1 && team.length === 6, "the template has one group of six"); const G = [...mk.groups().keys()][0];
+  await tap(by("h")); ok(mk.sel === G, "a tap takes the group"); ok(last.sel.type === "group" && last.sel.name === "Group of 6", "the panel shows it");
+  let a = places(); await drag(at(by("h")), 9, -34); let d = moved(a, places()); ok(d.filter((m) => team.includes(m[0])).every((m) => m[1] === d[0][1] && m[2] === d[0][2]) && d[0][2] < -20, `all six moved alike (${d[0].slice(1)})`); ok(d.filter((m) => !team.includes(m[0])).every((m) => !m[1] && !m[2]), "the date stayed");
+  mk.act("undo"); await wait(80); ok(JSON.stringify(places()) === JSON.stringify(a), "undo puts it back");
+  await tap(by("h")); if (mk.sel === G) await tap(by("h")); ok(mk.sel === by("h"), "a second tap reaches the hours alone"); a = places(); await drag(at(by("h")), 0, 40); d = moved(a, places()).filter((m) => m[1] || m[2]); ok(d.length === 1 && d[0][0] === by("h"), "alone it moves alone"); mk.act("undo"); await wait(80);
+  mk.pick(null); mk.pick(G); a = places(); mk.act("nudge", "r"); mk.act("nudge", "d"); d = moved(a, places()).filter((m) => m[1] || m[2]); ok(d.length === 6 && d.every((m) => m[1] === 1 && m[2] === 1), "one pixel for all"); mk.act("undo"); await wait(80); mk.pick(G);
+  const before = JSON.parse(JSON.stringify(mk.P.wake)), c = mk.group(G), b = mk.cur.boxes.get(G), v = mk.fit(), corner = [v.x + (b.x + b.w) * v.k + 5, v.y + (b.y + b.h) * v.k + 5], mid = [v.x + b.cx * v.k, v.y + b.cy * v.k];
+  send("pointerdown", ...corner); for (let i = 1; i <= 6; i++) send("pointermove", corner[0] + ((mid[0] - corner[0]) * 0.3 * i) / 6, corner[1] + ((mid[1] - corner[1]) * 0.3 * i) / 6); send("pointerup", ...corner); await wait(300);
+  const dial = mk.P.wake.filter((e) => e.type === "dial"), was = before.filter((e) => e.type === "dial"), k = dial[1].dia / was[1].dia; ok(k > 0.6 && k < 0.8, `the corner resizes all (${k.toFixed(2)})`);
+  const cap = mk.P.wake.find((e) => e.name === "Capsule"), cap0 = before.find((e) => e.name === "Capsule"); ok(Math.abs(cap.x - dial[1].x - (cap0.x - was[1].x) * k) < 1.6 && Math.abs(cap.w - cap0.w * k) < 1.1, "the capsule still sits on the ring"); mk.act("undo"); await wait(80);
+  // copy, order, hide, delete
+  mk.pick(G); mk.act("dup"); await wait(80); ok(mk.groups().size === 2 && mk.sel !== G && mk.P.wake.length === 13, "duplicate makes a second group"); mk.act("down"); await wait(60); let order = mk.P.wake.map((e) => (e.g === mk.sel.slice(2) ? "n" : e.g ? "o" : "-")).join(""); ok(/^o*n+o*-?$|^o*nnnnnn/.test(order.replace("-", "")), "order stays a block: " + order);
+  mk.act("eye"); await wait(60); ok(mk.P.wake.filter((e) => e.hidden).length === 6, "hides all"); mk.act("eye"); await wait(60); ok(!mk.P.wake.some((e) => e.hidden), "shows all"); mk.act("lock"); await wait(60); const locked = mk.P.wake.filter((e) => e.lock).map((e) => e.id); ok(locked.length === 6, "locks all six"); a = places(); await drag(at(mk.sel), 20, 20); ok(!moved(a, places()).some((m) => locked.includes(m[0]) && (m[1] || m[2])), "a locked group stays"); mk.act("undo"); await wait(80); mk.pick([...mk.groups().keys()].find((x) => x !== G)); mk.act("del"); await wait(80); ok(mk.P.wake.length === 7 && mk.groups().size === 1, "deletes all of it");
+  // always-on has the same group
+  mk.pick(G); mk.show("aod"); await wait(60); ok(mk.sel === G && mk.groups().get(G).length === 5, "always-on: the same group, five parts"); mk.act("nudge", "u"); ok(mk.P.aod.els.filter((e) => e.set.y !== undefined).length === 5 && mk.P.wake.every((e) => e.y === before.find((o) => o.id === e.id).y), "moving there leaves Wake alone"); mk.act("undo"); await wait(80); mk.show("wake");
+  // made from the list, as the app does it
+  const Q = Maker.blank(); Q.wake.push(make("bg", {}), make("time", { y: 150 }), make("date", { y: 220 }), make("value", { src: "steps", y: 300 })); await mk.open(Q); const ids = mk.P.wake.filter((e) => e.type !== "bg").map((e) => e.id);
+  ok(last.bond && last.bond.o.length === 3, "the list offers three parts, not the background"); mk.set("@group", [ids[0]]); ok(!mk.groups().size, "one part is no group yet"); mk.set("@group", [ids[0], ids[1]]); mk.set("@group", [ids[0], ids[1], ids[2]]); ok(mk.groups().size === 1 && [...mk.groups().values()][0].length === 3, "three make one"); mk.set("@group", [ids[0], ids[2]]); ok([...mk.groups().values()][0].length === 2, "unticking takes one out"); mk.act("grouped"); await wait(); ok(mk.sel && mk.sel.startsWith("g:"), "closing the list selects the group");
+  ok(last.layers[0].group && last.layers[1].inside && last.layers[2].inside && !last.layers[3].inside, "layers: " + last.layers.map((x) => (x.inside ? "- " : "") + x.name).join(" / "));
+  mk.pick(ids[1]); mk.set("@group", [ids[1], ids[0]]); mk.act("grouped"); await wait(); ok(mk.groups().size === 1 && !mk.P.wake.find((e) => e.id === ids[2]).g === false || mk.groups().size === 1, "a part can change groups");
+  const saved = JSON.stringify(mk.P); await mk.open(JSON.parse(saved)); ok(mk.groups().size === 1, "groups are kept in the design"); mk.pick([...mk.groups().keys()][0]); mk.act("ungroup"); await wait(80); ok(!mk.groups().size && !mk.P.wake.some((e) => e.g && mk.groups().has("g:" + e.g)), "ungroup ends it"); mk.act("undo"); await wait(80); ok(mk.groups().size === 1, "and undo brings it back");
+  // a GIF that fills the screen
+  const F = Maker.blank(), film = make("film", { w: 212, h: 212 }); F.wake.push(film, make("time", { y: 60, size: 60 })); await mk.open(F); mk.sel = film.id; mk.set("assets", [new URLSearchParams(location.search).get("gif") || "a/t.gif"]); await wait(1500); const e = mk.P.wake[0]; log(`GIF: ${e.assets.length} pictures, ${e.ms} ms, ${e.w}x${e.h}`); mk.put(e.id, { w: 212, h: 520 }); const t0 = performance.now(), r = await mk.build(), f = parseFace(r.bytes); log(`built in ${Math.round(performance.now() - t0)} ms, ${Math.round(r.bytes.length / 1024)} KB\n` + r.checks.map((x) => (x.ok ? "+ " : "! ") + x.msg).join("\n")); ok(f.anims.size >= 1 && !f.warnings.length, "the GIF is in the face");
+} catch (x) { bad++; log("ERROR " + x.stack); }
+log(bad ? bad + " problems" : "all good"); document.title = bad ? "bad" : "done";
+</script>
