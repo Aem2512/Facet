@@ -29,8 +29,8 @@ export const TEMPLATES = [
     a("shape", { g, name: "Cover", kind: "pill", w: 51, h: 44, x: 117, y: 260, c1: "#000000" });
     a("shape", { g, name: "Capsule", kind: "pill", w: 116, h: 46, x: 150, y: 260, look: "hollow", line: 2.5, c1: "#ff8d28" });
     a("time", { g, layout: "m", size: 30, weight: 700, x: 118, y: 260 });
-    a("time", { g, layout: "h", size: 68, weight: 700, x: 45, y: 260 });
-    a("date", { fmt: "W D", size: 20, x: 48, y: 322, c1: "#ff8d28" });
+    a("time", { g, layout: "h", size: 66, weight: 700, x: 44, y: 260 });
+    a("date", { fmt: "W D", size: 17, x: 43, y: 313, c1: "#ff8d28" });
   }),
   T("neon", "Neon", "Glowing lines on black", (P, a) => {
     a("time", { layout: "stack", font: "unbounded", size: 74, weight: 500, y: 236, gap: 22, look: "hollow", line: 2.5, glow: 12, c1: "#38e8ff", cm: "#ff4fd8" }, { glow: 0 });
