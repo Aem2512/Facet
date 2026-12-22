@@ -65,8 +65,7 @@ elif part == "band":
     tap("Enter the Key"); time.sleep(3); tap("32 digits and letters a to f"); time.sleep(1); sh("shell", "input", "text", "00112233445566778899aabbccddeeff"); time.sleep(2); tap("Save"); time.sleep(2)
     tap("Show Its Faces"); shot("faces_on_band", 7); back(); tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("sending", 0.2); shot("sending2", 0.2); shot("installed", 14); tap("Done"); time.sleep(3); tab(2); shot("after", 3)
 elif part == "band2":
-    tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("not_set_up", 4); tap("Allow Nearby Devices"); shot("asks", 4); back()
-    sh("shell", "pm", "grant", "com.facet.band", "android.permission.BLUETOOTH_CONNECT"); time.sleep(2)
+    tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("not_set_up", 4); tap("Allow Nearby Devices"); shot("asks", 4); tap("Allow"); shot("allowed", 3)
     tap("Enter the Key"); time.sleep(3); tap("32 digits and letters a to f"); time.sleep(1); sh("shell", "input", "text", "ff112233445566778899aabbccddeeff"); time.sleep(2); tap("Save"); shot("pending", 3)
     tap("Install Zoom Dial"); shot("wrong_key", 6); tap("My Band", last=True); time.sleep(3); tap("Sign In with Xiaomi"); shot("sign_in", 14)
 elif part == "store":

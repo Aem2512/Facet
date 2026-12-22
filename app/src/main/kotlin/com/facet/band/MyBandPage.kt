@@ -110,7 +110,8 @@ private fun mark(icon: ImageVector, color: Long): @Composable () -> Unit = {
 /** The owner's band: choosing it, its key, and what's on it. */
 @Composable
 fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> Unit) {
-    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { my.look() }
+    var asked by remember { mutableStateOf(0) }
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked++; my.look() }
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { my.look() }
     var typing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
@@ -118,7 +119,7 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
     var removing by remember { mutableStateOf<com.facet.band.link.MiBand.Face?>(null) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(host.resumed) { my.look() }
-    val allowed = remember(host.resumed, my.paired) { my.allowed }
+    val allowed = remember(host.resumed, my.paired, asked) { my.allowed }
     val has = remember(my.keys, my.mac) { my.hasKey(my.mac) }
     val working = my.job is Job.Working
 
@@ -138,7 +139,7 @@ fun MyBandPage(host: MainActivity, my: MyBand, signIn: () -> Unit, back: () -> U
             item(key = "bands") {
                 GroupCard {
                     when {
-                        !allowed && my.paired.isEmpty() -> ArrowPreference(title = "Allow Nearby Devices", summary = "So Facet can talk to your band over Bluetooth", startAction = mark(COUIIcons.SearchDevice, 0xFF2F7DF6), onClick = { allow.launch("android.permission.BLUETOOTH_CONNECT") }, cardListPosition = cardListPositionOf(0, 1))
+                        !allowed -> ArrowPreference(title = "Allow Nearby Devices", summary = "So Facet can talk to your band over Bluetooth", startAction = mark(COUIIcons.SearchDevice, 0xFF2F7DF6), onClick = { allow.launch("android.permission.BLUETOOTH_CONNECT") }, cardListPosition = cardListPositionOf(0, 1))
                         !my.bluetoothOn -> ArrowPreference(title = "Turn On Bluetooth", startAction = mark(COUIIcons.SearchDevice, 0xFF2F7DF6), onClick = { try { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: Exception) { } }, cardListPosition = cardListPositionOf(0, 1))
                         my.paired.isEmpty() -> ArrowPreference(title = "No Band Found", summary = "Pair it with this phone in Mi Fitness first, then tap here.", startAction = mark(COUIIcons.SearchDevice, 0xFF6B7280), onClick = { my.look() }, cardListPosition = cardListPositionOf(0, 1))
                         else -> my.paired.forEachIndexed { i, b ->
