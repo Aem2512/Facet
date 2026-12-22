@@ -163,8 +163,12 @@ export class Stage {
     const vh = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.position.z, vw = vh * this.camera.aspect;
     const top = this.insets.t / this.ch, bot = this.insets.b / this.ch;
     const room = 1 - top - bot, mid = (bot - top) / 2;                  // centre of the free area
-    const fill = name === "peek" ? 0.86 : this.dim.d.h / this.dim.d.w > 1.7 ? 0.74 : 0.56;
+    const fill = name === "peek" ? 0.86 : this.dim.d.h / this.dim.d.w > 1.7 ? 0.8 : 0.56;
     const s = Math.min((vh * room * fill) / this.dim.h, (vw * (name === "peek" ? 0.7 : 0.8)) / this.dim.w);
+    // the strap fades out before it reaches the text above and the button below
+    const c = this.renderer.domElement, t = this.insets.t, b = this.insets.b;
+    const mask = name === "peek" ? "none" : `linear-gradient(transparent ${t - 26}px,#000 ${t + 40}px,#000 calc(100% - ${b + 40}px),transparent calc(100% - ${b - 26}px))`;
+    c.style.webkitMaskImage = c.style.maskImage = mask;
     this.sc.to = s; this.py.to = mid * vh; this.px.to = 0; this.fit = s;
     if (now) { this.sc.jump(s); this.py.jump(this.py.to); }
     this.dirty = true;
@@ -216,6 +220,7 @@ export class Stage {
     this.rim.color.copy(this.avg); this.rim.intensity = on * 9 * (0.25 + (this.lum || 0) * 2);
     const gs = this.dim ? Math.max(this.dim.w, this.dim.h) * sc : 1, wide = this.dim ? Math.max(this.dim.w * 2.9, this.dim.h * 1.12) * sc : 1;
     this.glow.scale.set(wide * 1.5, gs * 2.1, 1); this.glow.position.set(this.px.v, this.py.v, -2.4); this.glow.material.color.copy(this.avg);
+    this.glow.visible = this.shade.visible = !!this.dim;
     this.glow.material.opacity = on * (this.dark ? 0.55 : 0.2) * Math.min(1, 0.35 + (this.lum || 0) * 2.4);
     this.shade.scale.set(wide * 0.86, gs * 1.32, 1); this.shade.position.set(this.px.v, this.py.v - 0.18 * sc, -2.3); this.shade.material.opacity = this.dark ? 0.5 : 0.3;
     this.renderer.render(this.scene, this.camera);

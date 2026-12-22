@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     /** The owner's own faces, so there is something on the band from the first second. */
     private fun samples() {
         Prefs.set(this, "samples", true)
+        band.loading = true
         Thread {
             val list = listOf("ZoomDial.bin", "ZoomVakitClock.bin").mapNotNull { n ->
                 try { n to assets.open("faces/$n").use { it.readBytes() } } catch (_: Exception) { null }
@@ -121,7 +122,7 @@ class MainActivity : ComponentActivity() {
         if (waiting || !band.ready) return
         val (name, bytes) = queue.removeFirstOrNull() ?: run {
             val f = lastFace ?: run {
-                failed?.let { band.say(it, 6000) }
+                failed?.let { band.say(it, 6000); band.loading = false }
                 failed = null
                 return
             }
@@ -132,7 +133,7 @@ class MainActivity : ComponentActivity() {
             } else if (band.current == null) {
                 band.open(f.id, true)
             }
-            added = 0; failed = null; show = false; lastFace = null
+            added = 0; failed = null; show = false; lastFace = null; band.loading = false
             return
         }
         waiting = true

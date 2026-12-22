@@ -39,6 +39,7 @@ data class Stats(
 class Band(private val app: Context) {
     var generation by mutableIntStateOf(0)          // goes up when the page has to be built again
     var ready by mutableStateOf(false)
+    var loading by mutableStateOf(false)            // the bundled faces are on their way
     var shown by mutableStateOf(false)              // a face is on the band
     var faces by mutableStateOf(Library.load(app))
     var current by mutableStateOf<String?>(null)

@@ -1,5 +1,5 @@
 """Walks through the app on a connected emulator and saves screenshots in shots/."""
-import os, re, subprocess, time, zipfile
+import os, re, subprocess, sys, time, zipfile
 os.makedirs("shots", exist_ok=True)
 def sh(*a, raw=False):
     r = subprocess.run(["adb", *a], capture_output=True, timeout=60)
@@ -8,9 +8,9 @@ n = 0
 def shot(name, wait=1.5):
     global n
     time.sleep(wait); n += 1
-    open(f"shots/{n:02d}_{name}.png", "wb").write(sh("exec-out", "screencap", "-p", raw=True))
+    open(f"shots/{sys.argv[1]}{n:02d}_{name}.png", "wb").write(sh("exec-out", "screencap", "-p", raw=True))
 def find(text, last=False):
-    for _ in range(3):
+    for _ in range(2):
         sh("shell", "rm", "-f", "/sdcard/u.xml"); sh("shell", "uiautomator", "dump", "/sdcard/u.xml"); x = sh("shell", "cat", "/sdcard/u.xml")
         m = re.findall(r'(?:text|content-desc)="' + re.escape(text) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
         if m:
@@ -22,29 +22,39 @@ def tap(text, last=False, hold=False):
     if p: sh("shell", "input", "swipe", *map(str, (*p, *p, 900))) if hold else sh("shell", "input", "tap", *map(str, p))
     return p
 def swipe(*a): sh("shell", "input", "swipe", *map(str, a))
+def at(x, y): sh("shell", "input", "tap", str(int(x * 720)), str(int(y * 1600)))
+def tab(i): at((0.214, 0.405, 0.595, 0.786)[i], 0.902)
+def button(hold=False): sh("shell", "input", "swipe", "360", "1338", "360", "1338", "900") if hold else at(0.5, 0.836)
+def back(): sh("shell", "input", "keyevent", "BACK"); time.sleep(1.5)
+part = sys.argv[1]
+# a small screen (same layout), so the emulator's software graphics keep up
+sh("shell", "wm", "size", "720x1600"); sh("shell", "wm", "density", "280"); time.sleep(3)
+sh("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+if part in ("faces", "inspect"): sh("shell", "cmd", "uimode", "night", "yes")
 print(sh("shell", "am", "start", "-W", "-n", "com.facet.band/.MainActivity"))
-shot("start", 4); shot("home", 14)
-tap("Always-On"); shot("aod", 2)
-tap("Wake"); shot("wake", 2)
-swipe(100, 1300, 420, 1350, 300); shot("turned", 0.3)
-b = tap("Always-On", hold=True); shot("choose", 2)
-tap("Time-Lapse"); shot("chosen", 2)
-tap("Faces", last=True); shot("faces", 2)
-p = find("Zoom Dial")
-if p: swipe(p[0], p[1] - 150, p[0], p[1] - 150, 900); shot("menu", 2); sh("shell", "input", "keyevent", "BACK"); time.sleep(1)
-if p: sh("shell", "input", "tap", str(p[0]), str(p[1] - 150)); shot("other_face", 4)
-tap("Data", last=True); shot("data", 3); swipe(540, 2000, 540, 1300, 400); shot("data2", 2)
-tap("Settings", last=True); shot("settings", 2); swipe(540, 1900, 540, 700, 400); shot("settings2", 2)
-tap("Inspect Face"); shot("inspect", 3); tap("Console"); shot("console", 2); tap("Files"); shot("files", 2); tap("main.lua"); shot("script", 3)
-for _ in range(2): sh("shell", "input", "keyevent", "BACK"); time.sleep(1)
-swipe(540, 700, 540, 1900, 300); tap("Case and Strap"); shot("look", 2); tap("Orange"); tap("Silver"); sh("shell", "input", "keyevent", "BACK"); time.sleep(1)
-sh("shell", "cmd", "uimode", "night", "yes"); tap("Band", last=True); shot("dark_home", 4)
-# a zip with a face in it, opened from another app
-b = bytearray(open("app/src/main/assets/faces/ZoomDial.bin", "rb").read()); b[0x68:0x74] = b"Zipped Face\0"
-with zipfile.ZipFile("t.zip", "w") as z: z.writestr("x/watchface.bin", bytes(b)); z.writestr("notes.txt", "hi")
-sh("push", "t.zip", "/sdcard/Download/My Face.zip")
-sh("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary"); time.sleep(2)
-q = sh("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id:_display_name"); m = re.search(r"_id=(\d+), _display_name=My Face\.zip", q)
-if m: print(sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "application/zip", "-d", f"content://media/external/file/{m[1]}", "--grant-read-uri-permission", "-n", "com.facet.band/.MainActivity")); shot("opened_zip", 3); shot("opened_zip_later", 3)
-else: print("no media id", q[-300:])
+shot("start", 2); shot("home", 16)
+if part == "home":
+    button(); shot("aod", 3); button(); shot("wake", 3)
+    swipe(60, 900, 330, 930, 300); shot("turned", 0.2); time.sleep(4)
+    button(hold=True); shot("choose", 3); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
+elif part == "faces":
+    tab(1); shot("faces", 4)
+    p = find("Zoom Dial")
+    if p: swipe(p[0], p[1] - 150, p[0], p[1] - 150, 900); shot("menu", 3); back(); at(p[0] / 720, (p[1] - 150) / 1600); shot("opened", 7)
+    # a zip with a face in it, opened from another app
+    b = bytearray(open("app/src/main/assets/faces/ZoomDial.bin", "rb").read()); b[0x68:0x74] = b"Zipped Face\0"
+    with zipfile.ZipFile("t.zip", "w") as z: z.writestr("x/watchface.bin", bytes(b)); z.writestr("notes.txt", "hi")
+    sh("push", "t.zip", "/sdcard/Download/My Face.zip")
+    sh("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary"); time.sleep(3)
+    q = sh("shell", "content", "query", "--uri", "content://media/external/file", "--projection", "_id:_display_name"); m = re.search(r"_id=(\d+), _display_name=My Face\.zip", q)
+    if m:
+        print(sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-t", "application/zip", "-d", f"content://media/external/file/{m[1]}", "--grant-read-uri-permission", "-n", "com.facet.band/.MainActivity"))
+        shot("zip", 3); shot("zip_later", 8); tab(1); shot("faces_after", 4)
+    else: print("no media id", q[-300:])
+elif part == "settings":
+    tab(2); shot("data", 5); at(0.75, 0.62); shot("data_time", 3); swipe(360, 1300, 360, 800, 400); shot("data2", 3)
+    tab(3); shot("settings", 4); tap("Case and Strap"); shot("look", 4); tap("Orange"); tap("Silver"); back(); swipe(360, 1200, 360, 400, 400); shot("settings2", 3)
+    tab(0); shot("home_silver", 5)
+else:
+    at(0.5, 0.093); shot("inspect", 6); tap("Console"); shot("console", 3); tap("Files"); shot("files", 3); tap("main.lua"); shot("script", 4)
 print("crashes:", len(re.findall("FATAL EXCEPTION", sh("logcat", "-d"))))

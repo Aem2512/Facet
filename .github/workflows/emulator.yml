@@ -15,7 +15,11 @@ permissions:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [home, faces, settings, inspect]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -43,12 +47,12 @@ jobs:
           keytool -genkeypair -keystore d.jks -storepass android -alias d -dname CN=d -keyalg RSA -validity 9
           "$BT/zipalign" -f 4 facet-release-unsigned.apk a.apk && "$BT/apksigner" sign --ks d.jks --ks-pass pass:android a.apk
           adb install a.apk
-          python3 tools/try_app.py
+          python3 tools/try_app.py ${{ matrix.part }}
       - if: always()
         run: adb logcat -d > shots/log.txt || true
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: shots
+          name: shots-${{ matrix.part }}
           path: shots
           retention-days: 3

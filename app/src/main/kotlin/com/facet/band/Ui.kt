@@ -173,7 +173,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
     LaunchedEffect(host.goHome) { if (host.goHome > 0) { sub = null; tab = Tab.Band } }
     LaunchedEffect(tab, sub, top, nav) {
         if (tab == Tab.Data && sub == null) band.layout("peek", (top + 6.dp).value.toInt(), (panel + 6.dp).value.toInt())
-        else if (tab == Tab.Band) band.layout("home", (top + 74.dp).value.toInt(), (nav + 172.dp).value.toInt())
+        else if (tab == Tab.Band) band.layout("home", (top + 84.dp).value.toInt(), (nav + 176.dp).value.toInt())
         if (tab != Tab.Band && band.editing) band.edit(false)
         // inspecting keeps the face running, so its numbers are real
         band.showing((sub == null && (tab == Tab.Band || tab == Tab.Data)) || sub == Sub.Inspect || !band.shown || sub == Sub.Look)
@@ -296,7 +296,7 @@ private fun BandPage(band: Band, inspect: () -> Unit, pick: () -> Unit, run: (Ac
     var choose by remember { mutableStateOf(false) }
     val hint = remember { val n = Prefs.int(ctx, "opened", 0); Prefs.set(ctx, "opened", n + 1); n < 3 }
     val dim = COUITheme.colorScheme.onSurfaceSecondary
-    val empty = band.ready && band.faces.isEmpty()
+    val empty = band.ready && band.faces.isEmpty() && !band.loading
 
     Box(Modifier.fillMaxSize()) {
         Column(
