@@ -4,6 +4,8 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 
 ![Facet](docs/screens.png)
 
+![Face maker](docs/maker.png)
+
 ## Features
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
 - **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.

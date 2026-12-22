@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.2.0
-- Make your own faces: a new Make part in the Faces tab builds real `.bin` files. Start from 8 designs or from nothing.
+- Make your own faces: a new Make part in the Faces tab builds real `.bin` files. Start from 7 designs or from nothing.
 - 18 kinds of parts: time, dates in 6 languages, hands, dials, turning number rings, health and battery values, rings, bars, weather, text, shapes, icons, pictures, animations, tap shortcuts and parts you can change on the band.
 - 31 fonts, or your own font files. Hollow outlines, gradients, glow, and texts that follow the round edge of the screen.
 - The always-on screen follows Wake by itself, hollow and at exactly the same place. Every part can have its own font, colour or look there.

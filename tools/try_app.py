@@ -34,6 +34,8 @@ sh("shell", "wm", "size", "720x1600"); sh("shell", "wm", "density", "280"); time
 sh("shell", "settings", "put", "global", "disable_window_blurs", "1")
 time.sleep(15)   # the system finishes its own first start
 if part != "home": sh("shell", "cmd", "uimode", "night", "yes")
+# the colour sheet closes the whole emulator with some of its graphics modes
+if part in ("maker3gl", "maker3vk"): sh("shell", "setprop", "debug.hwui.renderer", "skia" + part[-2:])
 print(sh("shell", "am", "start", "-W", "-n", "com.facet.band/.MainActivity"))
 shot("start", 2); time.sleep(12)
 if find("Wait"): tap("Wait"); time.sleep(8)
@@ -51,9 +53,12 @@ elif part == "maker":
 elif part == "maker2":
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
     swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
-    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back(); tap("Colour"); time.sleep(1); tap("Colour", last=True); shot("colours", 5); at(0.8, 0.62); shot("colour_picked", 3); back(); shot("coloured", 2)
+    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back()
     tap("All Parts"); time.sleep(1); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Icon"); shot("icon", 4); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12)
     tab(1); time.sleep(2); tap("Make"); shot("designs", 4); tap("Bold", last=True, hold=True); shot("menu", 3)
+elif part.startswith("maker3"):
+    tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8); at(0.5, 0.28); time.sleep(4)
+    tap("Colour"); shot("group", 3); p = find("Colour", True); print("row", p); at(p[0] / 720 if p else 0.5, p[1] / 1600 if p else 0.72); shot("colours", 5); at(0.8, 0.62); shot("picked", 3); back(); shot("coloured", 2)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
