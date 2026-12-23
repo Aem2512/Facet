@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>zepp</title><style>body{background:#444;color:#eee;font:12px sans-serif}canvas{border-radius:96px;margin:4px;background:#000}</style><div id="o"></div><pre id="l"></pre><script type="module">
+// ?f=face,face (under /faces/): Band 7 faces awake and always-on, and what they log. Each step has a limit, so it always ends.
+import { Sim } from "/js/sim.js";
+const q = new URLSearchParams(location.search), l = (s) => (document.getElementById("l").textContent += s + "\n"), nap = (ms) => new Promise((r) => setTimeout(r, ms)), limit = (p, ms, w) => Promise.race([p, nap(ms).then(() => { throw new Error(w + " took too long"); })]);
+await Promise.all(q.get("f").split(",").map(async (f) => {
+  const s = new Sim((m) => { if (m.type === "log") l(f.split("/").pop().slice(0, 24) + " " + m.level + ": " + String(m.msg).slice(0, 200)); }); s.setTime({ y: 2026, mo: 12, d: 22, h: 15, m: 20, s: 5 });
+  try {
+    const go = await limit(s.open(await (await fetch("/faces/" + f)).arrayBuffer(), f), 12000, "opening"); go(); const run = async (n) => { for (let i = 0; i < n; i++) { s.frame(performance.now()); await nap(30); } };
+    const show = (t) => { const c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); c.title = t; document.getElementById("o").append(c); };
+    await run(130); show("on"); s.setState("AOD"); await run(25); show("aod"); s.setState("ON"); await run(60); show("woken");
+  } catch (e) { l(f + " ERROR " + e.message); } if (s.zepp) s.zepp.close();
+})); document.title = "done";
+</script>
