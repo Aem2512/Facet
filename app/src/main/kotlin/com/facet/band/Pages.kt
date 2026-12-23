@@ -324,7 +324,7 @@ private fun FaceTile(f: Face, on: Boolean, version: Int, mark: MyBand.Mark, appl
     val color by androidx.compose.animation.animateColorAsState(when (mark) { MyBand.Mark.New -> COUITheme.colorScheme.surfaceContainerHigh; MyBand.Mark.On -> Good; MyBand.Mark.Old -> Color(0xFFFF8D28) }, androidx.compose.animation.core.tween(300), label = "mark")
     RoundKey(
         { Fade(mark) { k -> Symbol(when (k) { MyBand.Mark.New -> "watch"; MyBand.Mark.On -> "watchok"; MyBand.Mark.Old -> "update" }, size = 17.dp, tint = if (k == MyBand.Mark.New) COUITheme.colorScheme.onSurface else Color.White) } },
-        when (mark) { MyBand.Mark.New -> "Install on Band"; MyBand.Mark.On -> "On the Band. Install Again"; MyBand.Mark.Old -> "Changed. Update on Band" }, apply, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 30.dp, fill = color,
+        when (mark) { MyBand.Mark.New -> "Install on Band"; MyBand.Mark.On -> "On the Band. Install Again"; MyBand.Mark.Old -> "Changed. Update on Band" }, apply, Modifier.align(Alignment.TopEnd).padding(5.dp), size = 28.dp, fill = color,
     )
     }
 }

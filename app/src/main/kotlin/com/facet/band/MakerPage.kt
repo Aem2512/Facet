@@ -312,8 +312,8 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
             val e = s?.sel
             var angle by remember { mutableIntStateOf(0) }
             if (e != null) angle = e.rot
-            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp)) { MovePad { x, y -> m.act("by", "$x,$y") } }
-            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock && e.turn, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp)) { TurnPad(angle) { m.act("turn", "$it") } }
+            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)) { MovePad { x, y -> m.act("by", "$x,$y") } }
+            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock && e.turn, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp)) { TurnPad(angle) { m.act("turn", "$it") } }
             androidx.compose.animation.AnimatedVisibility(m.problem != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(220)), modifier = Modifier.align(Alignment.TopCenter)) {
                 var last by remember { mutableStateOf("") }
                 m.problem?.let { last = it }

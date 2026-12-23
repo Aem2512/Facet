@@ -135,7 +135,7 @@ export function backPrint() {
   both((t, col) => {
     for (const s of [-1, 1]) {
       const y = (v) => Y(s * v), path = () => { t.beginPath(); t.moveTo(X(0), y(19.7)); t.arcTo(X(3.9), y(19.7), X(3.9), y(21), 0.62 * mm); t.arcTo(X(3.9), y(21.1), X(3), y(21.45), 0.45 * mm); t.quadraticCurveTo(X(0), y(22.35), X(-3), y(21.45)); t.arcTo(X(-3.9), y(21.1), X(-3.9), y(20.4), 0.45 * mm); t.arcTo(X(-3.9), y(19.7), X(0), y(19.7), 0.62 * mm); t.closePath(); };
-      path(); t.lineWidth = 0.2 * mm; t.strokeStyle = col ? "#2a2a2a" : "#666666"; t.stroke(); if (!col) continue; path(); t.lineWidth = 0.05 * mm; t.strokeStyle = "#b9b9b9"; t.save(); t.translate(0, 0.13 * mm); t.stroke(); t.restore();
+      if (!col) continue; path(); t.lineWidth = 0.24 * mm; t.strokeStyle = "#2a2a2a"; t.stroke(); path(); t.lineWidth = 0.05 * mm; t.strokeStyle = "#b9b9b9"; t.save(); t.translate(0, 0.13 * mm); t.stroke(); t.restore();
     }
     // the hollow with the two charging contacts
     t.beginPath(); t.roundRect(X(-3.2), Y(14.86 - 1.4), 6.4 * mm, 2.8 * mm, 1.4 * mm); t.fillStyle = col ? "#6f6f6f" : "#6a6a6a"; t.fill(); t.lineWidth = 0.17 * mm; t.strokeStyle = col ? "#303030" : "#181818"; t.stroke();

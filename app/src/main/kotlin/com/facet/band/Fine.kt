@@ -177,7 +177,7 @@ private fun Modifier.held(key: Any?, down: (Boolean) -> Unit, act: (Int) -> Unit
 }
 
 @Composable
-private fun Hold(symbol: String, label: String, modifier: Modifier = Modifier, size: Dp = 40.dp, act: (Int) -> Unit) {
+private fun Hold(symbol: String, label: String, modifier: Modifier = Modifier, size: Dp = 37.dp, act: (Int) -> Unit) {
     val view = LocalView.current
     var down by remember { mutableStateOf(false) }
     val go by rememberUpdatedState(act)
@@ -202,14 +202,14 @@ fun MovePad(modifier: Modifier = Modifier, by: (Int, Int) -> Unit) {
     val lim = with(LocalDensity.current) { 10.dp.toPx() }
     val unit = with(LocalDensity.current) { 3.4.dp.toPx() }                                   // finger travel for one pixel of the face
     val go by rememberUpdatedState(by)
-    Box(modifier.size(122.dp).clip(CircleShape).background(panelColor().copy(alpha = 0.9f)).border(1.dp, COUITheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(110.dp).clip(CircleShape).background(panelColor().copy(alpha = 0.9f)).border(1.dp, COUITheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
         fun n(k: Int) = if (k < 14) 1 else if (k < 40) 2 else 4
         Hold("up", "Up", Modifier.align(Alignment.TopCenter)) { go(0, -n(it)) }
         Hold("down", "Down", Modifier.align(Alignment.BottomCenter)) { go(0, n(it)) }
         Hold("left", "Left", Modifier.align(Alignment.CenterStart)) { go(-n(it), 0) }
         Hold("right", "Right", Modifier.align(Alignment.CenterEnd)) { go(n(it), 0) }
         Box(
-            Modifier.size(38.dp).graphicsLayer { translationX = x.value; translationY = y.value }.clip(CircleShape).background(COUITheme.colorScheme.primary)
+            Modifier.size(34.dp).graphicsLayer { translationX = x.value; translationY = y.value }.clip(CircleShape).background(COUITheme.colorScheme.primary)
                 .pointerInput(Unit) {
                     var rx = 0f; var ry = 0f
                     val home = { scope.launch { x.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }; scope.launch { y.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }; Unit }
@@ -425,7 +425,7 @@ fun SliderRow(
 ) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 5.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         if (symbol != null) { Symbol(symbol, size = 21.dp, tint = COUITheme.colorScheme.primary); Spacer(Modifier.width(12.dp)) }
-        Text(name, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
+        Text(name, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(98.dp))
         Spacer(Modifier.width(8.dp))
         FineSlider(value, min, max, step, text ?: { x -> (if (step < 1f) String.format(java.util.Locale.US, "%.1f", x) else String.format(java.util.Locale.US, "%,d", x.roundToInt())) + unit }, name, Modifier.weight(1f), bar, knob, done, change)
     }

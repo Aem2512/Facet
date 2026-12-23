@@ -57,7 +57,7 @@ elif part == "maker":
     tap("Place"); shot("place", 3); tap("Always-On", last=True); shot("night_tab", 3); tap("More"); shot("more", 3); back()
 elif part == "maker2":
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
-    swipe(360, 1400, 360, 1000, 400); shot("add_scrolled", 2); tap("Text"); shot("text", 4); tap("Rename"); tap("Text", last=True)
+    swipe(360, 1400, 360, 1000, 400); shot("add_scrolled", 2); tap("Text"); shot("text", 4); at(0.33, 0.615); shot("rename", 3); tap("Cancel"); time.sleep(2)
     tap("All Parts"); shot("add_same_place", 2); tap("Layers"); shot("layers", 3); tap("Face"); shot("face", 6); tap("Data"); shot("data", 3); tap("Back"); shot("asks_leaving", 3); tap("Keep Editing"); time.sleep(2)
     tap("Save"); shot("asks_saving", 3); tap("Save", last=True); shot("built", 14); button(); shot("built_aod", 4); tab(1); time.sleep(2); shot("still_make", 3); tap("Library"); shot("library", 4)
 elif part.startswith("maker3"):
@@ -89,7 +89,9 @@ elif part == "band7":
 elif part == "signin":
     tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); at(0.4, 0.408); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
 elif part == "store":
-    tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Facet Rings"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
+    tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Facet Rings"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14); tab(1); time.sleep(3)
+    for _ in range(3): swipe(360, 1250, 360, 450, 400); time.sleep(1)
+    shot("wide", 6); at(0.5, 0.45); shot("wide_detail", 5); back()
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
 elif part == "faces":
     tab(1); shot("faces", 4)
