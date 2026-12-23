@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0-beta.10
+## 1.4.0-beta.1
 - AstroBox page: "Open in AstroBox" uses AstroBox's current kind of link, and there is a way to their English download page if you don't have the app.
 
 ## 1.3.0-beta.9
