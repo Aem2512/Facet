@@ -95,7 +95,7 @@ elif part == "community":
     tab(1); time.sleep(3); tap("Store"); time.sleep(14); shot("chips", 2); tap("Community"); shot("community", 8); tap("Glacier Classic"); shot("detail", 8); tap("Get"); shot("got", 16); button(); shot("aod", 4); tab(1); time.sleep(3); shot("added", 4)
 elif part == "astrobox":
     tab(1); time.sleep(3); tap("Store"); time.sleep(12); tap("AstroBox"); shot("astrobox", 5); tap("Alternate"); shot("detail", 4); tap("Get It on GitHub"); shot("github", 14)
-    back(); time.sleep(2); shot("back", 2); back(); time.sleep(2); swipe(360, 1200, 360, 500, 300); shot("scrolled", 3)
+    back(); time.sleep(2); shot("back", 2); back(); time.sleep(2); swipe(360, 1200, 360, 500, 300); shot("scrolled", 3); swipe(360, 500, 360, 1300, 300); swipe(360, 500, 360, 1300, 300); time.sleep(1); tap("Search the Store"); sh("shell", "input", "text", "anatomy"); time.sleep(3); back(); shot("search", 2); tap("X-Ray Wrist Anatomy"); shot("locked", 4)
 elif part == "store7":
     tab(1); time.sleep(3); tap("Store"); time.sleep(12); tap("Your Band"); time.sleep(2); tap("Band 7"); shot("store7", 6); at(0.18, 0.52); shot("detail", 6); tap("Get"); shot("got", 14); button(); shot("aod", 4)
 elif part == "store":

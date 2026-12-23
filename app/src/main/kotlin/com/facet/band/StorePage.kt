@@ -228,9 +228,10 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     }
     if (links.isNotEmpty()) {
         item(key = "abhead") { SectionHeader("Free Faces from AstroBox") }
-        item(key = "abnote") { Text("Shared for free by their makers, mostly in China. Each one opens on its maker's page on GitHub.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
-        for ((kind, l) in links.groupBy { it.kind }) {
+        item(key = "abnote") { Text("Shared for free by their makers, mostly in China. Each one links to its maker.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
+        for ((kind, l) in links.sortedBy { it.locked }.groupBy { if (it.locked) "Only with the AstroBox App" else it.kind }) {
             item(key = "abk$kind") { SectionHeader(kind) }
+            if (l[0].locked) item(key = "ablock") { Text("Free too, but locked by their makers for AstroBox's own app. You get and install them there.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
             item(key = "ab$kind") {
                 GroupCard { l.forEachIndexed { i, f -> ArrowPreference(title = f.name, summary = "${f.about}\nBy ${f.maker}", onClick = { s.link = f }, cardListPosition = cardListPositionOf(i, l.size)) } }
             }
@@ -344,11 +345,11 @@ fun LinkDetail(s: StoreState) {
                 if (f.partial) Text("Facet can't show all of this face yet.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 10.dp))
                 Spacer(Modifier.height(18.dp))
                 GroupCard {
-                    ArrowPreference(title = "Get It on GitHub", summary = String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0), onClick = { web(ctx, Uri.parse(x.url)) }, cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(title = if (f.locked) "Open in AstroBox" else "Get It on GitHub", summary = if (f.locked) "Needs their app" else String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0), onClick = { web(ctx, if (f.locked) Store.abApp(f) else Uri.parse(x.url)) }, cardListPosition = cardListPositionOf(0, 2))
                     ArrowPreference(title = "Made By", statusText = listOfNotNull(f.maker, f.makerOwn?.takeIf { it != f.maker }).joinToString(" · "), onClick = { web(ctx, Uri.parse(f.page)) }, cardListPosition = cardListPositionOf(1, 2))
                 }
                 Text(
-                    "On the page, tap View raw or the download symbol. Then open the file with Facet, or add it with +.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary,
+                    if (f.locked) "This face is locked for AstroBox's app, so Facet can't open or install it." else "On the page, tap View raw or the download symbol. Then open the file with Facet, or add it with +.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.TextGutter).padding(bottom = 16.dp),
                 )
             }

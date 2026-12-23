@@ -1,7 +1,7 @@
 """Builds store/astrobox.json: links to the free faces that makers share through AstroBox (github.com/AstralSightStudios/AstroBox-Repo).
 
 Nothing of theirs is copied: the page names each face and its maker in English and links to the file in the maker's own repository.
-Left out: paid ones, tools and games, and files locked for AstroBox's own app. English names and descriptions: store/astrobox_en.tsv.
+Left out: paid ones, tools and games. Faces locked for AstroBox's own app are marked, their link opens that app. English names and descriptions: store/astrobox_en.tsv.
   python tools/build_astrobox.py      needs a signed-in gh; lists new free faces that have no English line yet
 """
 import collections, csv, io, json, os, re, subprocess, urllib.parse, urllib.request
@@ -72,12 +72,19 @@ with ThreadPoolExecutor(4) as ex:
 todo = [(x, k) for x in known for k in x["f"]]
 with ThreadPoolExecutor(10) as ex:
     heads = list(ex.map(lambda t: head(f'https://raw.githubusercontent.com/{t[0]["repo_owner"]}/{t[0]["repo_name"]}/{t[0]["oid"]}/{urllib.parse.quote(t[0]["f"][t[1]][0])}'), todo))
+for x in known:
+    x["locked"] = {}
 for (x, k), h in zip(todo, heads):
     if h != b"\x5a\xa5\x34\x12" or x["f"][k][1] < 2000:
-        del x["f"][k]
+        f = x["f"].pop(k)
+        if len(h) == 4 and f[1] > 2000 and h[:1] != b"<" and h[:2] != b"PK":
+            x["locked"][k] = f
 
 out = []
 for x in reversed(known):                                                                     # the newest first
+    locked = not x["f"]
+    if locked:
+        x["f"] = x["locked"]
     if not x["f"]:
         continue
     kind, name, about, *flag = en[x["id"]]
@@ -89,11 +96,13 @@ for x in reversed(known):                                                       
         o["maker_own"] = ", ".join(a for a in own if not a.startswith("bandbbs_")) or None
         if not o["maker_own"]:
             del o["maker_own"]
+    if locked:
+        o["locked"] = True
     if "partial" in flag:
         o["partial"] = True
     out.append(o)
 out.sort(key=lambda o: list(KINDS.values()).index(o["kind"]))
 json.dump(dict(faces=out), open(os.path.join(HERE, "astrobox.json"), "w", encoding="utf-8", newline="\n"), ensure_ascii=False, separators=(",", ":"))
-print(len(out), "faces,", dict(collections.Counter(f["dev"] for o in out for f in o["files"])), os.path.getsize(os.path.join(HERE, "astrobox.json")), "bytes")
+print(len(out), "faces,", sum("locked" in o for o in out), "locked,", dict(collections.Counter(f["dev"] for o in out for f in o["files"])), os.path.getsize(os.path.join(HERE, "astrobox.json")), "bytes")
 for x in new:
     print("no English yet:", x["id"], x["name"], x["repo_owner"] + "/" + x["repo_name"])

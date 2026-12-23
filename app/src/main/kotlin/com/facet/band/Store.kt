@@ -31,7 +31,7 @@ class StoreFace(
 class LinkFile(val dev: String, val url: String, val size: Long)
 class LinkFace(
     val id: String, val name: String, val original: String, val maker: String, val makerOwn: String?, val kind: String, val about: String,
-    val page: String, val partial: Boolean, val files: List<LinkFile>,
+    val page: String, val partial: Boolean, val locked: Boolean, val files: List<LinkFile>,
 )
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
@@ -131,11 +131,13 @@ object Store {
             val f = x.getJSONArray("files")
             LinkFace(
                 x.getString("id"), x.getString("name"), x.optString("original"), x.getString("maker"), x.optString("maker_own").ifEmpty { null }, x.getString("kind"), x.getString("about"),
-                "https://github.com/$repo", x.optBoolean("partial"),
+                "https://github.com/$repo", x.optBoolean("partial"), x.optBoolean("locked"),
                 (0 until f.length()).map { f.getJSONObject(it) }.map { LinkFile(it.getString("dev"), "https://github.com/$repo/blob/$commit/" + Uri.encode(it.getString("path"), "/"), it.getLong("size")) },
             )
         }
     }
+    /** AstroBox's own link to a face, which opens its app (its README, "Get it on AstroBox"). */
+    fun abApp(f: LinkFace): Uri = Uri.parse("https://astrobox.online/open").buildUpon().appendQueryParameter("source", "res").appendQueryParameter("res", f.original).appendQueryParameter("provider", "official").build()
     fun abLast(c: Context): List<LinkFace> = try { abParse(abSaved(c).readText()) } catch (_: Exception) { emptyList() }
     fun abFetch(c: Context): List<LinkFace> {
         val text = String(get(BASE + "astrobox.json", 2L * 1024 * 1024), Charsets.UTF_8)
