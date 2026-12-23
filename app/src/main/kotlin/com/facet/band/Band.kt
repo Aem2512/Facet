@@ -117,6 +117,23 @@ class Band(private val app: Context) {
         main.postDelayed({ old.forEach { Library.file(app, it).delete(); Library.preview(app, it).delete() } }, 1500)
     }
 
+    /** A second, independent copy of a face; made from a design, it gets a copy of the design too. */
+    fun duplicate(f: Face, done: (String?) -> Unit) {
+        val title = (f.name.take(37) + " 2")
+        val number = Library.number(f.faceId.filter { it.isDigit() })
+        Thread {
+            val b = try { Library.twin(Library.file(app, f.id).readBytes(), if (f.device.endsWith(" 7")) (10_000_000..99_999_999).random().toString() else number, title) } catch (_: Exception) { null }
+            if (b == null) { main.post { done("This face can't be copied.") }; return@Thread }
+            add(f.file.substringBeforeLast('.') + " 2." + f.file.substringAfterLast('.', "bin"), b) { n, error ->
+                if (n != null) {
+                    rename(n.id, title)
+                    if (f.maker.isNotEmpty()) maker.duplicate(f.maker, number, title)?.let { made(n.id, it, title) }
+                }
+                done(error)
+            }
+        }.start()
+    }
+
     private fun js(code: String) {
         val w = web ?: return
         if (ready) w.evaluateJavascript("(()=>{try{$code}catch(e){console.error(e)}})()", null)

@@ -1,6 +1,6 @@
 // The band in 3D: metal body, glass, strap, studio lights, and the face as its lit screen.
 import * as THREE from "three";
-import { BEZEL, RIM, GLASS, pill, buildBody, buildStrap, weave, backPrint, chips } from "./band.js";
+import { buildBody, buildStrap, screenGeometry, weave, backPrint, chips } from "./band.js";
 
 export const BODIES = {
   black: { c: 0x1b1c1f, m: 0.55, r: 0.46 },
@@ -66,8 +66,8 @@ export class Stage {
     this.body = "black"; this.strap = "loop"; this.layoutName = "home"; this.dark = true; this.dirty = true; this.last = performance.now();
     this.mats = {
       body: new THREE.MeshPhysicalMaterial({ color: 0x3a3c41, metalness: 0.95, roughness: 0.34, envMapIntensity: 1.15, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
-      black: new THREE.MeshPhysicalMaterial({ color: 0x030304, metalness: 0, roughness: 0.16, envMapIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.045, envMapIntensity: 0.13, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02 }),
+      black: new THREE.MeshPhysicalMaterial({ color: 0x030304, metalness: 0, roughness: 0.12, envMapIntensity: 0.42, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: 0.07, envMapIntensity: 0.1, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02 }),
       strap: new THREE.MeshPhysicalMaterial({ color: 0x17181b, metalness: 0, roughness: 0.62, envMapIntensity: 0.55, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0x888888 }),
       sensor: new THREE.MeshPhysicalMaterial({ color: 0x060607, metalness: 0, roughness: 0.3, envMapIntensity: 0.18, clearcoat: 0.4, clearcoatRoughness: 0.2 }),
       edge: new THREE.MeshPhysicalMaterial({ color: 0x55575c, metalness: 1, roughness: 0.22, envMapIntensity: 1.2 }),
@@ -94,6 +94,8 @@ export class Stage {
           .replace("#include <opaque_fragment>", "diffuseColor.a *= 1.0 - uOpen * smoothstep(0.95, 1.75, vDeep);\nif (diffuseColor.a < 0.02) discard;\n#include <opaque_fragment>");
       };
     }
+    // how strongly the studio shows in a material only counts for one that names it as its own
+    for (const m of [this.mats.glass, this.mats.black, this.mats.window]) m.envMap = this.scene.environment;
     this.screenMat = new THREE.MeshBasicMaterial({ toneMapped: false });
     this.ray = new THREE.Raycaster();
   }
@@ -102,14 +104,12 @@ export class Stage {
   device(d, tex) {
     if (this.model) { this.pivot.remove(this.model); this.model.traverse((o) => o.geometry && o.geometry.dispose()); }
     const u = d.h / d.w > 1.7 ? 3.3 / d.h : 2.75 / Math.max(d.h, d.w * 1.06);   // world units per pixel
-    const w = d.w * u, h = d.h * u, r = d.r * u, m = this.model = new THREE.Group(), M = this.mats, gz = GLASS;
-    const body = buildBody(d, u, M), B = (this.build = body.userData); m.add(body);
+    const m = this.model = new THREE.Group(), M = this.mats, body = buildBody(d, u, M), B = (this.build = body.userData); m.add(body);
     this.dim = { w: B.W, h: B.H, u, d };
-    const sg = new THREE.ShapeGeometry(pill(w, h, r), 48), p = sg.attributes.position, uv = sg.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
+    // the face bends with the glass at its edge; over it lies the glass with its reflections
     this.screenMat.map = tex; this.screenMat.needsUpdate = true;
-    this.screen = new THREE.Mesh(sg, this.screenMat); this.screen.position.z = gz + 0.0012; m.add(this.screen);
-    const over = new THREE.Mesh(new THREE.ShapeGeometry(pill(B.w - 0.15, B.h - 0.15, r + BEZEL * u - 0.075), 40), M.glass); over.position.z = gz + 0.0024; over.renderOrder = 3; m.add(over);
+    this.screen = new THREE.Group(); for (const g of screenGeometry(d, u, 0.0012)) this.screen.add(new THREE.Mesh(g, this.screenMat)); m.add(this.screen);
+    for (const g of screenGeometry(d, u, 0.0024, 12)) { const o = new THREE.Mesh(g, M.glass); o.renderOrder = 3; m.add(o); }
     this.strapKind = null;
     this.pivot.add(m);
     this.finish(this.body, this.strap); this.resize(true);
@@ -165,7 +165,7 @@ export class Stage {
     if (!this.screen) return null;
     const n = new THREE.Vector2((x / this.cw) * 2 - 1, -(y / this.ch) * 2 + 1);
     this.ray.setFromCamera(n, this.camera);
-    const h = this.ray.intersectObject(this.screen, false)[0], d = this.dim.d;
+    const h = this.ray.intersectObject(this.screen, true)[0], d = this.dim.d;
     if (h && h.face && this.ray.ray.direction.dot(new THREE.Vector3(0, 0, 1).transformDirection(this.screen.matrixWorld)) < 0) return { x: h.uv.x * d.w, y: (1 - h.uv.y) * d.h };
     if (!loose) return null;
     const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1).transformDirection(this.screen.matrixWorld), this.screen.getWorldPosition(new THREE.Vector3()));

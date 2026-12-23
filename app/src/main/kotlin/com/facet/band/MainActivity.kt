@@ -81,7 +81,8 @@ class MainActivity : ComponentActivity() {
         Prefs.set(this, "samples", true)
         band.loading = true
         Thread {
-            val list = listOf("ZoomDial.bin", "ZoomVakitClock.bin").mapNotNull { n ->
+            // the last one is the one on the band
+            val list = listOf("ZoomVakitClock.bin", "ZoomDial.bin").mapNotNull { n ->
                 try { n to assets.open("faces/$n").use { it.readBytes() } } catch (_: Exception) { null }
             }
             runOnUiThread { enqueue(list, false) }

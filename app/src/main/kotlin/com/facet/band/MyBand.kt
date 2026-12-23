@@ -72,6 +72,22 @@ class MyBand(private val app: Context) {
     @Volatile private var stopped = false
     private var turn = 0
 
+    // which version of each face the band has: its number to the file's own id and the number it got there. For the marks in the Library.
+    private fun placedAll() = try { JSONObject(Prefs.str(app, "onBand", "{}")) } catch (_: Exception) { JSONObject() }
+    private var placed by mutableStateOf<Map<String, String>?>(null)
+    private fun placedOn(m: String): Map<String, String> = placedAll().optJSONObject(m)?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty()
+    private fun place(m: String, l: Map<String, String>) { Prefs.set(app, "onBand", placedAll().put(m, JSONObject(l)).toString()); placed = null; keys++ }
+    private fun numberOf(m: String, faceId: String) = placedOn(m)[faceId]?.substringAfter(' ')
+    enum class Mark { New, On, Old }
+    /** Whether the band has this face, and in this version. Read [keys] to be told of changes. */
+    fun mark(f: Face): Mark {
+        val b = bandFor(f) ?: return Mark.New
+        val l = (if (b.mac == mac) placed ?: placedOn(mac).also { placed = it } else placedOn(b.mac))
+        return when (l[f.faceId]?.substringBefore(' ')) { null -> Mark.New; f.id -> Mark.On; else -> Mark.Old }
+    }
+    /** What the band says it has: faces removed there lose their mark. */
+    private fun seen(m: String, l: List<OnBand>?) { if (l == null) return; val old = placedOn(m); val now = old.filter { (_, v) -> l.any { it.id == v.substringAfter(' ') } }; if (now.size != old.size) place(m, now) }
+
     val allowed get() = app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     val current: Paired? get() = paired.firstOrNull { it.mac == mac && it.works }
     val ready get() = allowed && current != null && hasKey(mac)
@@ -90,7 +106,7 @@ class MyBand(private val app: Context) {
         paired = (l + (if (allowed) known else emptyList()) + listOfNotNull(pretend?.let { Paired("Xiaomi Smart Band 11 TEST", "00:00:00:00:00:00") }, pretend7?.let { Paired("Xiaomi Smart Band 7", "00:00:00:00:00:07") })).sortedByDescending { it.works }
         if (paired.none { it.mac == mac && it.works }) (paired.firstOrNull { it.works && hasKey(it.mac) } ?: paired.firstOrNull { it.works })?.let { choose(it) }
     }
-    fun choose(b: Paired) { if (mac != b.mac) { mac = b.mac; info = null; faces = null; Prefs.set(app, "bandMac", b.mac) } }
+    fun choose(b: Paired) { if (mac != b.mac) { mac = b.mac; placed = null; info = null; faces = null; Prefs.set(app, "bandMac", b.mac) } }
 
     private fun names() = try { JSONObject(Prefs.str(app, "bandNames", "{}")) } catch (_: Exception) { JSONObject() }
     fun saveName(m: String, name: String) = Prefs.set(app, "bandNames", names().put(m, name.take(60)).toString())
@@ -132,16 +148,16 @@ class MyBand(private val app: Context) {
     fun log() = synchronized(lines) { "Facet ${app.packageManager.getPackageInfo(app.packageName, 0).versionName}, Android ${Build.VERSION.SDK_INT}, ${current?.name?.dropLast(5)}\n" + lines.joinToString("\n") }
 
     /** What both kinds of band can do. */
-    private interface Link { fun install(b: ByteArray, id: String, p: MiBand.Progress); fun info(): MiBand.Info?; fun faces(): List<OnBand>?; fun use(id: String); fun remove(id: String) }
+    private interface Link { fun install(b: ByteArray, id: String, before: String?, p: MiBand.Progress): String; fun info(): MiBand.Info?; fun faces(): List<OnBand>?; fun use(id: String); fun remove(id: String) }
     private class Serial(val m: MiBand) : Link {
-        override fun install(b: ByteArray, id: String, p: MiBand.Progress) = m.install(b, p)
+        override fun install(b: ByteArray, id: String, before: String?, p: MiBand.Progress): String = m.install(b, before, p)
         override fun info(): MiBand.Info? = m.info()
         override fun faces() = m.faces()?.map { OnBand(it.id, it.name, it.current, it.removable) }
         override fun use(id: String) { m.use(id) }
         override fun remove(id: String) { m.remove(id) }
     }
     private inner class Seven(val z: ZeppBand) : Link {
-        override fun install(b: ByteArray, id: String, p: MiBand.Progress) { z.install(b, p); id.toIntOrNull()?.let { try { if (!z.use(it)) note("not shown by itself") } catch (e: IOException) { note("not shown: ${e.message}") } } }
+        override fun install(b: ByteArray, id: String, before: String?, p: MiBand.Progress): String { z.install(b, p); id.toIntOrNull()?.let { try { if (!z.use(it)) note("not shown by itself") } catch (e: IOException) { note("not shown: ${e.message}") } }; return id }
         override fun info(): MiBand.Info? = null
         override fun faces(): List<OnBand>? {
             val l = z.faces() ?: return null
@@ -158,14 +174,14 @@ class MyBand(private val app: Context) {
         if (b == null || !hasKey(b.mac)) { pending = f; b?.let { choose(it) }; return }
         choose(b)
         talk(f) { m, id ->
-            m.install(Library.file(app, f.id).readBytes(), f.faceId) { p -> post(id) { job = Job.Working(f, if (p >= 99) "Installing…" else "Sending…", p) } }
+            val number = m.install(Library.file(app, f.id).readBytes(), f.faceId, numberOf(b.mac, f.faceId)) { p -> post(id) { job = Job.Working(f, if (p >= 99) "Installing…" else "Sending…", p) } }
             val l = try { m.faces() } catch (_: IOException) { null }
-            post(id) { faces = l ?: faces; job = Job.Done(f) }
+            post(id) { faces = l ?: faces; place(b.mac, placedOn(b.mac) + (f.faceId to "${f.id} $number")); job = Job.Done(f) }
         }
     }
-    fun refresh() = talk(null) { m, id -> val i = m.info(); val l = m.faces(); post(id) { info = i; faces = l.orEmpty(); job = null } }
+    fun refresh() = talk(null) { m, id -> val i = m.info(); val l = m.faces(); post(id) { info = i; faces = l.orEmpty(); seen(mac, l); job = null } }
     fun use(x: String) = talk(null) { m, id -> m.use(x); val l = m.faces(); post(id) { faces = l ?: faces; job = null } }
-    fun remove(x: String) = talk(null) { m, id -> m.remove(x); val l = m.faces(); post(id) { faces = l ?: faces; job = null } }
+    fun remove(x: String) = talk(null) { m, id -> m.remove(x); val l = m.faces(); post(id) { faces = l ?: faces; seen(mac, l); job = null } }
     fun cancel() {
         turn++
         stopped = true

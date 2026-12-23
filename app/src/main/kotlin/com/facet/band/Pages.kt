@@ -34,10 +34,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -147,15 +149,17 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-private fun PageList(content: LazyListScope.() -> Unit) {
+private fun PageList(state: androidx.compose.foundation.lazy.LazyListState = rememberPageListState(), content: LazyListScope.() -> Unit) {
     LazyColumn(
-        state = rememberPageListState(),
+        state = state,
         modifier = Modifier.fillMaxWidth().pageScroll(),
         contentPadding = pageListPadding(),
         flingBehavior = pageFlingBehavior(),
         content = content,
     )
 }
+
+private fun sym(id: String, color: Long): @Composable () -> Unit = { Box(Modifier.size(30.dp).background(Color(color), SquircleShape(8.dp)), contentAlignment = Alignment.Center) { Symbol(id, size = 18.dp, tint = Color.White) } }
 
 /** The leading glyph of a settings row: a white icon on a coloured squircle. */
 private fun tile(icon: ImageVector, color: Long): @Composable () -> Unit = {
@@ -212,8 +216,13 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
         exporting = null
     }
     val shown = band.faces.filter { query.isBlank() || it.name.contains(query.trim(), true) || it.file.contains(query.trim(), true) }
+    // each part keeps its own place in its list
+    val places = listOf(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
+    val marks = band.mine.keys                                      // read, so the marks follow
+    LaunchedEffect(host.resumed) { band.mine.look() }
+    io.github.suqi8.coui.kmp.basic.BindScrollToTop(places[part])
     Page(title = "Faces", immersive = true, actions = { ToolbarIcon(COUIIcons.Add, "Import", pick) }) {
-        PageList {
+        PageList(places[part]) {
             item(key = "part") {
                 TabRow(tabs = listOf("Library", "Store", "Make"), selectedTabIndex = part, onTabSelected = { part = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 6.dp))
             }
@@ -245,12 +254,13 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
                 ) {
                     for (f in row) Box(Modifier.weight(1f)) {
                         FaceTile(
-                            f, f.id == band.current, band.generationOfPics, { open(f.id) },
+                            f, f.id == band.current, band.generationOfPics, remember(f, marks, band.mine.mac) { band.mine.mark(f) }, { install(f) }, { open(f.id) },
                             listOf(
                                 MenuEntry("Install on Band", icon = COUIIcons.Send) { install(f) },
                                 MenuEntry("Details", icon = COUIIcons.Info) { inspect(f.id) },
                                 *(if (f.maker.isNotEmpty() && band.maker.projects.any { it.id == f.maker }) arrayOf(MenuEntry("Edit Design", icon = COUIIcons.Tune) { design(f.maker) }) else emptyArray()),
                                 MenuEntry("Rename", icon = COUIIcons.Notes) { renaming = f },
+                                MenuEntry("Duplicate", icon = COUIIcons.Copy) { band.duplicate(f) { e -> band.say(e ?: "Duplicated") } },
                                 MenuEntry("Share", icon = COUIIcons.Share) { host.shareFace(f) },
                                 MenuEntry("Export", icon = COUIIcons.File) { exporting = f; export.launch(f.file) },
                                 MenuEntry("Delete", danger = true, icon = COUIIcons.Delete) { deleting = f },
@@ -285,11 +295,12 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FaceTile(f: Face, on: Boolean, version: Int, open: () -> Unit, menu: List<MenuEntry>) {
+private fun FaceTile(f: Face, on: Boolean, version: Int, mark: MyBand.Mark, apply: () -> Unit, open: () -> Unit, menu: List<MenuEntry>) {
     var more by remember { mutableStateOf(false) }
     val pic = rememberPreview(f, version)
     val shape = remember(f.id) { screenShape(f) }
     val ring by animateDpAsState(if (on) 2.dp else 0.dp, label = "ring")
+    Box {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(COUITheme.colorScheme.surfaceContainer)
             .combinedClickable(onClick = open, onLongClick = { more = true }).padding(top = 14.dp, bottom = 12.dp, start = 10.dp, end = 10.dp),
@@ -309,95 +320,94 @@ private fun FaceTile(f: Face, on: Boolean, version: Int, open: () -> Unit, menu:
         if (f.device.endsWith(" 7")) Text("Band 7", fontSize = 11.sp, maxLines = 1, color = COUITheme.colorScheme.onSurfaceSecondary)
         GlassMenu(show = more, entries = menu, onDismiss = { more = false })
     }
+    // onto the real band: grey, green when it's there, orange when it's there in an older version
+    val color by androidx.compose.animation.animateColorAsState(when (mark) { MyBand.Mark.New -> COUITheme.colorScheme.surfaceContainerHigh; MyBand.Mark.On -> Good; MyBand.Mark.Old -> Color(0xFFFF8D28) }, androidx.compose.animation.core.tween(300), label = "mark")
+    RoundKey(
+        { Fade(mark) { k -> Symbol(when (k) { MyBand.Mark.New -> "watch"; MyBand.Mark.On -> "watchok"; MyBand.Mark.Old -> "update" }, size = 17.dp, tint = if (k == MyBand.Mark.New) COUITheme.colorScheme.onSurface else Color.White) } },
+        when (mark) { MyBand.Mark.New -> "Install on Band"; MyBand.Mark.On -> "On the Band. Install Again"; MyBand.Mark.Old -> "Changed. Update on Band" }, apply, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 30.dp, fill = color,
+    )
+    }
 }
 
 // ---------------------------------------------------------------- data
 
 @Composable
 fun DataPage(band: Band, height: Dp) {
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
-    val t = remember(tick, band.clockMs) { LocalDateTime.ofInstant(Instant.ofEpochMilli(band.now()), ZoneId.systemDefault()) }
-    var askDate by remember { mutableStateOf(false) }
-    val v = band.values
-    val speeds = listOf(1 to "Real Time", 10 to "×10", 60 to "×60", 600 to "×600", 3600 to "×3600")
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(height)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pageContainerColor()),
-        ) {
-            CompositionLocalProvider(LocalOnPageColor provides true) {
-                PageList {
-                    item {
-                        GroupCard {
-                            SwitchPreference(
-                                checked = band.live, onCheckedChange = { if (it) band.goLive() else band.addMinutes(0) }, title = "Phone's Time",
-                                cardListPosition = cardListPositionOf(0, 4),
-                            )
-                            var drag by remember { mutableFloatStateOf(-1f) }
-                            val shownAt = if (drag >= 0) drag.roundToInt() else t.hour * 60 + t.minute
-                            SliderPreference(
-                                value = shownAt.toFloat(), valueRange = 0f..1439f,
-                                onValueChange = { drag = it; val m = it.roundToInt(); band.time(m / 60, m % 60) },
-                                onValueChangeFinished = { drag = -1f }, title = "Time",
-                                valueText = String.format(Locale.US, "%02d:%02d", shownAt / 60, shownAt % 60), cardListPosition = cardListPositionOf(1, 4),
-                            )
-                            ArrowPreference(
-                                title = "Date", statusText = t.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)),
-                                onClick = { askDate = true }, cardListPosition = cardListPositionOf(2, 4),
-                            )
-                            WindowDropdownPreference(
-                                items = speeds.map { it.second }, selectedIndex = speeds.indexOfFirst { it.first == band.speed }.coerceAtLeast(0), title = "Speed",
-                                onSelectedIndexChange = { i -> band.speed(speeds[i].first) }, cardListPosition = cardListPositionOf(3, 4),
-                            )
-                        }
-                    }
-                    item { SectionHeader("Health") }
-                    item {
-                        GroupCard {
-                            Num(band, "steps", "Steps", 0, 20000, 0, 9)
-                            Num(band, "stepGoal", "Step Goal", 1000, 20000, 1, 9, step = 500)
-                            Num(band, "heart", "Heart Rate", 40, 200, 2, 9)
-                            Num(band, "calories", "Calories", 0, 1200, 3, 9)
-                            Num(band, "distance", "Distance", 0, 20000, 4, 9, " m")
-                            Num(band, "sleep", "Sleep Score", 0, 100, 5, 9)
-                            Num(band, "stress", "Stress", 0, 100, 6, 9)
-                            Num(band, "spo2", "Blood Oxygen", 70, 100, 7, 9, "%")
-                            Num(band, "stand", "Standing Hours", 0, 12, 8, 9)
-                        }
-                    }
-                    item { SectionHeader("Weather") }
-                    item {
-                        GroupCard {
-                            WindowDropdownPreference(
-                                items = Band.WEATHER.map { it.second }, selectedIndex = Band.WEATHER.indexOfFirst { it.first == v["weather"] }.coerceAtLeast(0), title = "Weather",
-                                onSelectedIndexChange = { i -> band.set("weather", Band.WEATHER[i].first) }, cardListPosition = cardListPositionOf(0, 7),
-                            )
-                            Num(band, "temp", "Temperature", -30, 50, 1, 7, "°")
-                            Num(band, "tempMax", "High", -30, 50, 2, 7, "°")
-                            Num(band, "tempMin", "Low", -30, 50, 3, 7, "°")
-                            Num(band, "humidity", "Humidity", 0, 100, 4, 7, "%")
-                            Num(band, "uv", "UV Index", 0, 11, 5, 7)
-                            Num(band, "aqi", "Air Quality", 0, 300, 6, 7)
-                        }
-                    }
-                    item { SectionHeader("Band") }
-                    item {
-                        GroupCard {
-                            Num(band, "battery", "Battery", 0, 100, 0, 5, "%")
-                            Flag(band, "charging", "Charging", 1, 5)
-                            Flag(band, "bt", "Phone Connected", 2, 5)
-                            Flag(band, "dnd", "Do Not Disturb", 3, 5)
-                            Flag(band, "lock", "Locked", 4, 5)
-                        }
-                    }
-                    item {
-                        GroupCard {
-                            ArrowPreference(title = "Random Values", onClick = { band.randomData() }, cardListPosition = cardListPositionOf(0, 2))
-                            ArrowPreference(title = "Reset Values", onClick = { band.setAll(Prefs.DEFAULTS) }, cardListPosition = cardListPositionOf(1, 2))
-                        }
-                    }
-                }
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(panelColor()),
+        ) { CompositionLocalProvider(LocalOnPageColor provides true) { SimData(band, rememberPageListState(), pageListPadding(), Modifier.pageScroll()) } }
+    }
+}
+
+/** The time as the band here has it. */
+@Composable
+private fun simTime(band: Band): LocalDateTime {
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(500); tick++ } }
+    return remember(tick, band.clockMs) { LocalDateTime.ofInstant(Instant.ofEpochMilli(band.now()), ZoneId.systemDefault()) }
+}
+
+/** Everything a face can be told: time, health, weather, the band itself. On the Data page and in the maker. */
+@Composable
+fun SimData(band: Band, state: androidx.compose.foundation.lazy.LazyListState, pad: androidx.compose.foundation.layout.PaddingValues, modifier: Modifier = Modifier) {
+    val t = simTime(band)
+    var askDate by remember { mutableStateOf(false) }
+    val speeds = listOf(1 to "Real Time", 10 to "×10", 60 to "×60", 600 to "×600", 3600 to "×3600")
+    LazyColumn(modifier.fillMaxWidth(), state, contentPadding = pad) {
+        item {
+            GroupCard {
+                SwitchPreference(checked = band.live, onCheckedChange = { if (it) band.goLive() else band.addMinutes(0) }, title = "Phone's Time", startAction = sign("phone"), cardListPosition = cardListPositionOf(0, 4))
+                val at = t.hour * 60 + t.minute
+                SliderRow("h12", "Time", at.toFloat(), 0f, 1439f, 1f, text = { x -> val m = x.roundToInt(); String.format(Locale.US, "%02d:%02d", m / 60, m % 60) }) { val m = it.roundToInt(); band.time(m / 60, m % 60) }
+                ArrowPreference(title = "Date", statusText = t.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)), startAction = sign("date"), onClick = { askDate = true }, cardListPosition = cardListPositionOf(2, 4))
+                WindowDropdownPreference(items = speeds.map { it.second }, selectedIndex = speeds.indexOfFirst { it.first == band.speed }.coerceAtLeast(0), title = "Speed", startAction = sign("speed"), onSelectedIndexChange = { i -> band.speed(speeds[i].first) }, cardListPosition = cardListPositionOf(3, 4))
+            }
+        }
+        item { SectionHeader("Health") }
+        item {
+            GroupCard {
+                Num(band, "steps", "Steps", 0, 20000, step = 10)
+                Num(band, "stepGoal", "Step Goal", 1000, 20000, step = 500)
+                Num(band, "heart", "Heart Rate", 40, 200)
+                Num(band, "calories", "Calories", 0, 1200)
+                Num(band, "distance", "Distance", 0, 20000, " m", step = 10)
+                Num(band, "sleep", "Sleep Score", 0, 100)
+                Num(band, "stress", "Stress", 0, 100)
+                Num(band, "spo2", "Blood Oxygen", 70, 100, "%")
+                Num(band, "stand", "Standing Hours", 0, 12)
+            }
+        }
+        item { SectionHeader("Weather") }
+        item {
+            GroupCard {
+                WindowDropdownPreference(
+                    items = Band.WEATHER.map { it.second }, selectedIndex = Band.WEATHER.indexOfFirst { it.first == band.values["weather"] }.coerceAtLeast(0), title = "Weather", startAction = sign("weather"),
+                    onSelectedIndexChange = { i -> band.set("weather", Band.WEATHER[i].first) }, cardListPosition = cardListPositionOf(0, 7),
+                )
+                Num(band, "temp", "Temperature", -30, 50, "°")
+                Num(band, "tempMax", "High", -30, 50, "°")
+                Num(band, "tempMin", "Low", -30, 50, "°")
+                Num(band, "humidity", "Humidity", 0, 100, "%")
+                Num(band, "uv", "UV Index", 0, 11)
+                Num(band, "aqi", "Air Quality", 0, 300)
+            }
+        }
+        item { SectionHeader("Band") }
+        item {
+            GroupCard {
+                Num(band, "battery", "Battery", 0, 100, "%")
+                Flag(band, "charging", "Charging", 1, 5)
+                Flag(band, "bt", "Phone Connected", 2, 5)
+                Flag(band, "dnd", "Do Not Disturb", 3, 5)
+                Flag(band, "lock", "Locked", 4, 5)
+            }
+        }
+        item {
+            GroupCard {
+                ArrowPreference(title = "Random Values", startAction = sign("dice"), onClick = { band.randomData() }, cardListPosition = cardListPositionOf(0, 2))
+                ArrowPreference(title = "Reset Values", startAction = sign("reset"), onClick = { band.setAll(Prefs.DEFAULTS) }, cardListPosition = cardListPositionOf(1, 2))
             }
         }
     }
@@ -411,19 +421,16 @@ fun DataPage(band: Band, height: Dp) {
     }
 }
 
+/** The symbol in front of a row. */
+private fun sign(id: String): @Composable () -> Unit = { Symbol(id, size = 21.dp, tint = COUITheme.colorScheme.primary) }
+
 @Composable
-private fun Num(band: Band, key: String, title: String, min: Int, max: Int, i: Int, n: Int, unit: String = "", step: Int = 1) {
-    val v = band.values[key] ?: min
-    SliderPreference(
-        value = v.toFloat().coerceIn(min.toFloat(), max.toFloat()), valueRange = min.toFloat()..max.toFloat(),
-        onValueChange = { val x = (it / step).roundToInt() * step; if (x != v) band.set(key, x) },
-        title = title, valueText = String.format(Locale.US, "%,d", v) + unit, cardListPosition = cardListPositionOf(i, n),
-    )
-}
+private fun Num(band: Band, key: String, title: String, min: Int, max: Int, unit: String = "", step: Int = 1) =
+    SliderRow("d_$key", title, (band.values[key] ?: min).toFloat(), min.toFloat(), max.toFloat(), step.toFloat(), unit) { band.set(key, it.roundToInt()) }
 
 @Composable
 private fun Flag(band: Band, key: String, title: String, i: Int, n: Int) {
-    SwitchPreference(checked = band.values[key] == 1, onCheckedChange = { band.set(key, if (it) 1 else 0) }, title = title, cardListPosition = cardListPositionOf(i, n))
+    SwitchPreference(checked = band.values[key] == 1, onCheckedChange = { band.set(key, if (it) 1 else 0) }, title = title, startAction = sign("d_$key"), cardListPosition = cardListPositionOf(i, n))
 }
 
 // ---------------------------------------------------------------- settings
@@ -436,7 +443,8 @@ private fun PrefSwitch(title: String, key: String, d: Boolean, pos: CardListPosi
 }
 
 @Composable
-fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (String) -> Unit, go: (Sub) -> Unit) {
+fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (String) -> Unit, accent: String, setAccent: (String) -> Unit, go: (Sub) -> Unit) {
+    var tinting by remember { mutableStateOf(false) }
     var tap by remember { mutableStateOf(act(Prefs.str(host, "act", ""), Act.Sleep)) }
     var twice by remember { mutableStateOf(act(Prefs.str(host, "act2", ""), Act.None)) }
     var ask by remember { mutableIntStateOf(0) }
@@ -466,6 +474,11 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
                         items = themes.map { it.second }, selectedIndex = themes.indexOfFirst { it.first == theme }.coerceAtLeast(0), title = "Theme",
                         onSelectedIndexChange = { setTheme(themes[it].first) }, startAction = tile(COUIIcons.Background, 0xFF3C4657), cardListPosition = cardListPositionOf(1, 5),
                     )
+                    SwitchPreference(
+                        checked = accent.isEmpty(), onCheckedChange = { setAccent(if (it) "" else Prefs.str(host, "accentOwn", "#ff8d28")) }, title = "Phone's Accent Colour", summary = "The colour your phone uses, if it tells apps",
+                        startAction = sym("phone", 0xFF2F7DF6), cardListPosition = cardListPositionOf(2, 5),
+                    )
+                    ArrowPreference(title = "Own Accent Colour", startAction = sym("accent", 0xFFE0457B), endActions = { Swatch(hex(accent.ifEmpty { Prefs.str(host, "accentOwn", "#ff8d28") }), 28, accent.isNotEmpty()) }, onClick = { if (accent.isEmpty()) setAccent(Prefs.str(host, "accentOwn", "#ff8d28")); tinting = true }, cardListPosition = cardListPositionOf(2, 5))
                     SwitchPreference(
                         checked = band.flat, onCheckedChange = { band.flat(it) }, title = "Flat View", summary = "Always from the front",
                         startAction = tile(COUIIcons.Layers, 0xFF18A999), cardListPosition = cardListPositionOf(2, 5),
@@ -522,6 +535,13 @@ fun SettingsPage(host: MainActivity, band: Band, theme: String, setTheme: (Strin
             onSelect = { if (ask == 2) { twice = it; Prefs.set(host, "act2", it.name) } else { tap = it; Prefs.set(host, "act", it.name) } },
             onDismiss = { ask = 0 },
         )
+    }
+    Solid {
+        GreySheet(show = tinting, title = "Accent Colour", onDismissRequest = { tinting = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = PageDefaults.CardGutter).padding(bottom = 20.dp)) {
+                ColourPicker(hex(accent.ifEmpty { "#ff8d28" })) { c -> if (c != null) { Prefs.set(host, "accentOwn", code(c)); setAccent(code(c)) } }
+            }
+        }
     }
 }
 

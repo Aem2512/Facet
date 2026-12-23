@@ -83,7 +83,7 @@ function line(e, env, toks, o = {}) {
   const gb = o.gb || [-total / 2, -C.h / 2 + dy, total, C.h];
   const out = [], pool = new Map();
   for (const t of toks) {
-    const flat = !R && !e.rot, same = flat && t.dig && (!e.c2 || !e.gdir || e.gdir === "down"), mid = same ? Math.round(s + t.w / 2) : s + t.w / 2, [px, py] = at(mid);
+    const flat = !R && !e.rot, same = flat && t.dig && upright(e), mid = same ? Math.round(s + t.w / 2) : s + t.w / 2, [px, py] = at(mid);
     const A = t.w / 2 + size * 0.15, B = size * 0.68, half = Math.ceil(flat ? A : Math.hypot(A, B)) + pad, high = flat ? Math.ceil(B) + pad : half;
     const ox = Math.floor(px) - half, oy = Math.floor(py) - high, w = 2 * half, h = 2 * high, q = fine(w, h, env.q);
     const draw = (str, al) => {
@@ -95,7 +95,7 @@ function line(e, env, toks, o = {}) {
         let p = from;
         for (const ch of str) { const cw = wide(ch) - tr, [x, y, a] = at(p + cw / 2); g.save(); g.translate(x, y); g.rotate(a); text(g, css, ch, -cw / 2, C.mid); g.restore(); p += cw + tr; }
       });
-      return finish(m, t.c ? { ...e, c1: t.c, c2: null } : e, [gb[0] - ox, gb[1] - oy, gb[2], gb[3]]);
+      return finish(m, t.c ? plain(e, t.c) : e, [gb[0] - ox, gb[1] - oy, gb[2], gb[3]]);
     };
     // digits on whole pixels share their pictures
     const digit = (c) => { if (!same) return draw(c); const k = `${c}|${t.c || ""}|${dy}`; if (!pool.has(k)) pool.set(k, draw(c)); return pool.get(k); };
@@ -170,7 +170,33 @@ function band(g, r, w, a, s, round = true) {
 
 // ------------------------------------------------------------------ the elements
 const TEXTY = { font: "google", size: 40, weight: 600, track: 0, italic: false, rot: 0, bend: 0 };
-const INKY = { c1: "#ffffff", c2: null, gdir: "down", look: "fill", line: 2, lineC: null, inside: 0, glow: 0, glowC: null, op: 100 };
+const INKY = { c1: "#ffffff", grad: null, look: "fill", line: 2, lineC: null, inside: 0, glow: 0, glowC: null, op: 100 };
+
+/** What a setting (a row's k) with a new value changes in an element. */
+export function changed(e, k, v) {
+  const G = e.grad;
+  if (k === "curve") return { bend: v ? Math.round(50000 / v) / 10 : 0 };
+  if (k === "paint" && v === "none") return { grad: null, ...(G ? { c1: G.s[0][0] } : {}) };
+  if (k === "paint") return { grad: { x: 50, y: 50, a: 180, ...(G || { s: [[e.c1, 0], [rgb(e.c1).reduce((a, b) => a + b) > 380 ? "#2f8dff" : "#ffffff", 100]] }), t: v } };
+  if (k === "grad") { const l = v.map(([c, p]) => [c, Math.max(0, Math.min(100, Math.round(p)))]).sort((a, b) => a[1] - b[1]); return l.length < 2 ? {} : { grad: { ...G, s: l }, c1: l[0][0] }; }
+  if (k.startsWith("grad.")) return { grad: { ...G, [k.slice(5)]: v } };
+  if (k === "kind" && v === "gradient" && e.type === "bg" && !G) return { kind: v, grad: structuredClone(TYPES.bg.d.grad) };
+  return { [k]: v };
+}
+/** The same style in one plain colour. */
+const plain = (e, c) => ({ ...e, c1: c, grad: null });
+const upright = (e) => !e.grad || (e.grad.t === "line" && e.grad.a % 180 === 0);
+/** Designs of older versions had two colours and four directions. w: the wake part a linked one takes its looks from. */
+export function modern(e, w = {}) {
+  if ("c2" in e || "gdir" in e) {
+    const c2 = e.c2 ?? null, d = e.gdir || (w.grad ? null : "down"), c1 = e.c1 || w.c1 || "#ffffff";
+    if (c2) e.grad = { t: { center: "round", along: "along" }[d] || "line", a: { across: 90, diagonal: 135 }[d] || 180, s: [[c1, 0], [c2, 100]] }; else if ("c2" in e) e.grad = null;
+    else if (e.gdir && w.grad) e.grad = { ...w.grad, t: { center: "round", along: "along" }[d] || "line", a: { across: 90, diagonal: 135 }[d] || 180 };
+    delete e.c2; delete e.gdir;
+  }
+  if (e.once !== undefined) { if (e.once) e.rest = 10; delete e.once; }
+  return e;
+}
 
 export const TYPES = {
   time: { n: "Time", icon: "clock", d: { ...TEXTY, ...INKY, size: 72, layout: "line", h12: false, zero: true, sec: false, sep: ":", blink: false, gap: 8, cm: null },
@@ -215,7 +241,7 @@ export const TYPES = {
       if (e.unit) {
         const uc = env.fonts.css(e, (e.size * e.unitSize) / 100); uw = Math.ceil(measure(uc).measureText(e.unit).width);
         const top = /^[°'"*]+$/.test(e.unit), uy = top ? base - C.up + caps(uc).up : base;
-        unit = finish(shape(uw + X + 3, h, q, (g) => text(g, uc, e.unit, 1, uy)), e.unitC ? { ...e, c1: e.unitC, c2: null } : e, [0, P, uw, h - 2 * P]);
+        unit = finish(shape(uw + X + 3, h, q, (g) => text(g, uc, e.unit, 1, uy)), e.unitC ? plain(e, e.unitC) : e, [0, P, uw, h - 2 * P]);
       }
       const al = { left: 1, center: 2, right: 0 }[e.align] ?? 2, num = { t: "num", src: k.src, digits, align: al, pad: !!e.pad, gap, frames, y, x: al === 1 ? -X : al === 0 ? X : 0 };
       const full = tw + (unit ? uw + 1 : 0), x0 = al === 1 ? 0 : al === 0 ? -tw : -full / 2;
@@ -227,12 +253,22 @@ export const TYPES = {
       const k = SRC[e.src] || SRC.battery;
       if (k.sec && env.aod) return null;
       const P = reach(e), r = e.size / 2, S = 2 * (Math.ceil(r) + P), m = S / 2, sw = Math.max(-360, Math.min(360, e.sweep || 360)), n = Math.round(e.seg || 0), q = fine(S, S, env.q), tipA = e.round ? (Math.asin(Math.min(1, e.thick / 2 / Math.max(1, r - e.thick / 2))) * 180) / Math.PI + 1 : 0;
-      const dir = e.gdir === "along" ? (x, y) => { let a = (Math.atan2(x - m, m - y) * 180) / Math.PI - e.start; a = sw > 0 ? ((a % 360) + 360) % 360 : ((-a % 360) + 360) % 360; const t = a / Math.abs(sw); if (Math.abs(sw) >= 360 && a > 360 - tipA) return 0; return t > 1 ? (t - 1 > (360 / Math.abs(sw) - 1) / 2 ? 0 : 1) : t; } : e.gdir;
-      const sh = shape(S, S, q, (g) => { g.translate(m, m); if (n > 1) { const f = Math.abs(sw) >= 360 ? n : n - 1, one = (Math.abs(sw) - f * e.gap) / n; for (let i = 0; i < n; i++) band(g, r, e.thick, e.start + Math.sign(sw) * i * (one + e.gap), Math.sign(sw) * one, e.round && one * r > 60); } else band(g, r, e.thick, e.start, sw, e.round); });
-      const c = finish(sh, { ...e, gdir: dir }), parts = [];
-      if (e.track > 0) parts.push({ t: "img", c: finish(sh, { ...e, gdir: dir, op: ((e.op ?? 100) * e.track) / 100, glow: 0 }), x: -m, y: -m });
+      const along = (x, y) => { let a = (Math.atan2(x - m, m - y) * 180) / Math.PI - e.start; a = sw > 0 ? ((a % 360) + 360) % 360 : ((-a % 360) + 360) % 360; const t = a / Math.abs(sw); if (Math.abs(sw) >= 360 && a > 360 - tipA) return 0; return t > 1 ? (t - 1 > (360 / Math.abs(sw) - 1) / 2 ? 0 : 1) : t; };
+      // a part of the ring, 0 to 1, in whole pieces if it has pieces
+      const cut = (v) => shape(S, S, q, (g) => { g.translate(m, m); if (n > 1) { const f = Math.abs(sw) >= 360 ? n : n - 1, one = (Math.abs(sw) - f * e.gap) / n; for (let i = 0; i < Math.round(v * n); i++) band(g, r, e.thick, e.start + Math.sign(sw) * i * (one + e.gap), Math.sign(sw) * one, e.round && one * r > 60); } else if (v > 0) band(g, r, e.thick, e.start, sw * v, e.round); });
+      const sh = cut(1), parts = [], lo = k.pct ? 0 : k.min ?? 0, hi = k.pct ? 100 : k.max ?? 100;
+      if (e.track > 0) parts.push({ t: "img", c: finish(sh, { ...e, along, op: ((e.op ?? 100) * e.track) / 100, glow: 0 }), x: -m, y: -m });
+      if (e.look && e.look !== "fill") {
+        // an outline has an end of its own at every value: one picture for each step. The editor only draws the one it shows.
+        const N = n > 1 ? n : Math.max(12, Math.min(50, Math.round((Math.abs(rad(sw)) * r) / 5))), values = Array.from({ length: N + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / N - 1e-6)));
+        const draw = (i) => finish(cut(i / N), { ...e, along }); let now = 0; const V = Math.floor(env.sample(k.src)); for (let i = 0; i <= N; i++) if (values[i] <= V) now = i;
+        const t = trim(env.full ? values.map((_, i) => draw(i)) : [draw(now)]);
+        parts.push({ t: "list", src: k.src, values, frames: env.full ? t.frames : values.map(() => t.frames[0]), x: -m + t.x, y: -m + t.y });
+        return { parts, box: [-r, -r, r, r] };
+      }
+      const c = finish(sh, { ...e, along });
       const full = Math.abs(sw) >= 360, lap = full ? 0 : Math.min((360 - Math.abs(sw)) / 2, (Math.asin(Math.min(1, e.thick / 2 / Math.max(1, r - e.thick / 2))) * 180) / Math.PI), g = Math.sign(sw);
-      parts.push({ t: "arc", src: k.src, c, min: k.pct ? 0 : k.min ?? 0, max: k.pct ? 100 : k.max ?? 100, px: m, py: m, from: Math.round((((e.start - g * lap) % 360) + 360) % 360 * 10), sweep: Math.round(g * Math.min(360, Math.abs(sw) + 2 * lap) * 10), r: Math.ceil(r) + 1, w: Math.ceil(e.thick) + 2, x: -m, y: -m });
+      parts.push({ t: "arc", src: k.src, c, min: lo, max: hi, px: m, py: m, from: Math.round((((e.start - g * lap) % 360) + 360) % 360 * 10), sweep: Math.round(g * Math.min(360, Math.abs(sw) + 2 * lap) * 10), r: Math.ceil(r) + 1, w: Math.ceil(e.thick) + 2, x: -m, y: -m });
       return { parts, box: [-r, -r, r, r] };
     } },
   bar: { n: "Bar", icon: "battery_h", d: { ...INKY, src: "battery", w: 140, h: 12, corner: 6, dir: "right", seg: 0, gap: 3, track: 18, rot: 0, c1: "#ff8d28" },
@@ -296,7 +332,7 @@ export const TYPES = {
   weather: { n: "Weather", icon: "partly", d: { ...INKY, size: 44, tint: false },
     make(e, env) {
       const P = reach(e), S = Math.ceil(e.size) + 2 * P, q = fine(S, S, env.q);
-      const frames = SKY.map(([, id, c]) => finish(shape(S, S, q, (g) => { if (id) glyph(g, id, S / 2, S / 2, e.size); }), e.tint || !c ? e : { ...e, c1: c, c2: null })), t = trim(frames), h = S / 2;
+      const frames = SKY.map(([, id, c]) => finish(shape(S, S, q, (g) => { if (id) glyph(g, id, S / 2, S / 2, e.size); }), e.tint || !c ? e : plain(e, c))), t = trim(frames), h = S / 2;
       return { parts: [{ t: "list", src: "3031", values: SKY.map((k) => k[0]), frames: t.frames, x: Math.round(-h) + t.x, y: Math.round(-h) + t.y }], box: [-e.size / 2, -e.size / 2, e.size / 2, e.size / 2] };
     } },
   status: { n: "Status Icon", icon: "bluetooth", d: { ...INKY, size: 26, what: "bt", when: "off", icon: "bluetooth_off" },
@@ -317,7 +353,7 @@ export const TYPES = {
       if (e.look === "both") g.drawImage(finish(m, { ...e, look: "hollow", c1: e.lineC || "#ffffff", lineC: null }), 0, 0);
       return moving(e, env, c, -hw, -hh, [-W / 2, -H / 2, W / 2, H / 2]);
     } },
-  film: { n: "Animation", icon: "game", d: { assets: [], w: 100, h: 100, ms: 80, fps: "auto", once: false, op: 100 },
+  film: { n: "GIF", icon: "game", d: { assets: [], w: 100, h: 100, ms: 80, fps: "auto", rest: 0, op: 100 },
     make(e, env) {
       const l = (e.assets || []).map((i) => env.asset(i)).filter(Boolean);
       if (!l.length) return still({ ...INKY, ...e, look: "hollow", line: 1.5, op: 50 }, env, e.w, e.h, (g) => outline(g, "rect", e.w, e.h, 8));
@@ -325,15 +361,17 @@ export const TYPES = {
       const x = -Math.round(w / 2), y = -Math.round(h / 2), box = [x, y, x + w, y + h];
       if (env.aod || l.length < 2 || env.q < 4) return { parts: [{ t: "img", c: put(l[0]), x, y }], box };
       const k = thin(l.length, e.ms, Math.min(w, env.W) * Math.min(h, env.H), +e.fps || (e.fps === "all" ? 1000 : 0)), once = new Map(), pic = (a) => once.get(a) || once.set(a, put(a)).get(a);
-      return { parts: [{ t: "anim", frames: k.at.map((i) => pic(l[i])), ms: k.ms, repeat: e.once ? 1 : 0, free: e.fps !== "auto", x, y }], box };
+      // after its last picture it can stand still for a while: that picture again and again (light.js makes that nearly free)
+      const frames = k.at.map((i) => pic(l[i])), tail = Math.min(250 - frames.length, Math.round(((e.rest || 0) * 1000) / k.ms)), last = frames[frames.length - 1]; for (let i = 0; i < tail; i++) frames.push(last);
+      return { parts: [{ t: "anim", frames, tail: Math.max(0, tail), ms: k.ms, repeat: 0, free: e.fps !== "auto", x, y }], box };
     } },
-  bg: { n: "Background", icon: "mountain", d: { ...INKY, kind: "gradient", c1: "#101a33", c2: "#000000", asset: null, dim: 0, blur: 0, zoom: 100 },
+  bg: { n: "Background", icon: "mountain", d: { ...INKY, kind: "gradient", c1: "#101a33", grad: { t: "line", a: 180, s: [["#101a33", 0], ["#000000", 100]] }, asset: null, dim: 0, blur: 0, zoom: 100 },
     make(e, env) {
       const { W, H } = env, c = canvas(W, H), g = c.getContext("2d", { willReadFrequently: true }), a = e.kind === "image" && env.asset(e.asset);
       if (a) {
         const k = (Math.max(W / a.width, H / a.height) * (e.zoom || 100)) / 100; g.imageSmoothingQuality = "high"; if (e.blur > 0) g.filter = `blur(${e.blur}px)`;
         g.drawImage(a, (W - a.width * k) / 2, (H - a.height * k) / 2, a.width * k, a.height * k); g.filter = "none";
-      } else g.drawImage(finish({ w: W, h: H, s: 1, a: new Uint8Array(W * H).fill(255) }, { c1: e.c1, c2: e.kind === "color" ? null : e.c2, gdir: e.gdir }), 0, 0);
+      } else g.drawImage(finish({ w: W, h: H, s: 1, a: new Uint8Array(W * H).fill(255) }, { c1: e.c1, grad: e.kind === "color" ? null : e.grad }), 0, 0);
       if (e.dim > 0) { g.fillStyle = `rgba(0,0,0,${e.dim / 100})`; g.fillRect(0, 0, W, H); }
       return { parts: [{ t: "img", c, x: -W / 2, y: -H / 2, abs: true }], box: [-W / 2, -H / 2, W / 2, H / 2], fixed: true };
     } },
@@ -390,6 +428,11 @@ export const iconOf = (e) => (e.type === "icon" || e.type === "status" ? e.icon 
 
 // ------------------------------------------------------------------ settings, as rows for the app
 const sl = (k, l, min, max, step = 1, u = "") => ({ k, t: "slider", l, min, max, step, u }), pk = (k, l, o) => ({ k, t: "pick", l, o }), sw = (k, l, s) => ({ k, t: "switch", l, s }), co = (k, l, none) => ({ k, t: "color", l, none: !!none });
+/** How something is coloured: plain, or a gradient with its direction, middle and colours. */
+function colouring(e, k, l, along) {
+  const G = e.grad, o = [["none", "One Colour"], ["line", "Straight"], ["round", "From the Middle"], ["sweep", "Around"], ...(along ? [["along", "Along the Ring"]] : [])];
+  return [pk("paint", "Colouring", o), !G && co("c1", l), G && [{ k: "grad", t: "stops", l: "Colours", s: "Add, move or change them" }, G.t !== "round" && G.t !== "along" && sl("grad.a", "Direction", 0, 359, 1, "°"), (G.t === "round" || G.t === "sweep") && [sl("grad.x", "Middle Across", 0, 100, 1, "%"), sl("grad.y", "Middle Down", 0, 100, 1, "%")], sw("grad.m", "There and Back"), sw("grad.h", "Stripes", "Hard edges between the colours")]];
+}
 const HANDS = [["hour", "Hours"], ["minute", "Minutes"], ["second", "Seconds"]];
 
 /** The rows of an element: [{ name, rows }]. Values are filled in by the editor. */
@@ -413,8 +456,8 @@ export function settings(e, env) {
   if (ty === "status") c.push(pk("what", "Watches", [["bt", "Phone Connection"], ["lock", "Lock"], ["sleep", "Sleep Mode"]]), pk("when", "Shows When", [["on", "It Is On"], ["off", "It Is Off"]]), { k: "icon", t: "icon", l: "Icon" }, sl("size", "Size", 8, 120));
   if (ty === "shape") c.push(pk("kind", "Shape", [["rect", "Rectangle"], ["pill", "Pill"], ["circle", "Circle"], ["ring", "Ring"], ["triangle", "Triangle"], ["diamond", "Diamond"], ["hexagon", "Hexagon"], ["star", "Star"], ["heart", "Heart"]]), sl("w", "Width", 1, 300), sl("h", "Height", 1, 560), ["rect", "ring"].includes(e.kind) && sl("corner", e.kind === "ring" ? "Thickness" : "Round Corners", 0, 110));
   if (ty === "image") c.push({ k: "asset", t: "image", l: "Picture" }, pk("kind", "Cut Out", [["rect", "Rectangle"], ["circle", "Circle"], ["pill", "Pill"], ["hexagon", "Hexagon"], ["star", "Star"], ["heart", "Heart"]]), sl("w", "Width", 4, 300), sl("h", "Height", 4, 560), e.kind === "rect" && sl("corner", "Round Corners", 0, 110), sl("zoom", "Zoom", 100, 400, 5, "%"));
-  if (ty === "film") c.push({ k: "assets", t: "images", l: "Pictures or a GIF" }, sl("w", "Width", 4, 212), sl("h", "Height", 4, 520), sl("ms", "Time per Picture", 16, 1000, 4, " ms"), pk("fps", "Pictures a Second", [["auto", "Best for the Band"], ["6", "Up to 6"], ["10", "Up to 10"], ["15", "Up to 15"], ["20", "Up to 20"], ["all", "All"]]), sw("once", "Only Once"));
-  if (ty === "bg") c.push(pk("kind", "Fill", [["color", "Colour"], ["gradient", "Gradient"], ["image", "Picture"]]), e.kind === "image" ? [{ k: "asset", t: "image", l: "Picture" }, sl("zoom", "Zoom", 100, 400, 5, "%"), sl("blur", "Blur", 0, 30)] : co("c1", "Colour"), e.kind === "gradient" && [co("c2", "Second Colour"), pk("gdir", "Direction", [["down", "Down"], ["across", "Across"], ["diagonal", "Diagonal"], ["center", "From the Middle"]])], sl("dim", "Darker", 0, 95, 1, "%"));
+  if (ty === "film") c.push({ k: "assets", t: "images", l: "Pictures or a GIF" }, sl("w", "Width", 4, 212), sl("h", "Height", 4, 520), sl("ms", "Time per Picture", 16, 1000, 4, " ms"), pk("fps", "Pictures a Second", [["auto", "Best for the Band"], ["6", "Up to 6"], ["10", "Up to 10"], ["15", "Up to 15"], ["20", "Up to 20"], ["all", "All"]]), sl("rest", "Rest After Each Round", 0, 15, 1, " s"));
+  if (ty === "bg") c.push(pk("kind", "Fill", [["color", "Colour"], ["gradient", "Gradient"], ["image", "Picture"]]), e.kind === "image" ? [{ k: "asset", t: "image", l: "Picture" }, sl("zoom", "Zoom", 100, 400, 5, "%"), sl("blur", "Blur", 0, 30)] : e.kind === "gradient" ? [pk("paint", "Colouring", [["line", "Straight"], ["round", "From the Middle"], ["sweep", "Around"]]), colouring(e).slice(1)] : co("c1", "Colour"), sl("dim", "Darker", 0, 95, 1, "%"));
   if (ty === "spot") c.push({ k: "opts", t: "multi", l: "Choices on the Band", o: OPEN.map((o) => [o.id, o.n]), s: "The first one shows at the start" }, pk("style", "Style", [["ring", "Ring"], ["round", "Round"], ["plain", "Plain"]]), sl("size", "Size", 44, 120), e.style === "ring" && [sl("thick", "Ring Width", 2, 14), sl("track", "Empty Part", 0, 100, 1, "%")], e.style !== "plain" && sl("plate", "Background", 0, 100, 1, "%"));
   if (ty === "tap") c.push({ k: "opts", t: "multi", l: "Opens", o: OPEN.map((o) => [o.id, o.n]), s: "Pick several to choose on the band" }, sl("w", "Width", 20, 212), sl("h", "Height", 20, 300));
   S("Content", c);
@@ -423,14 +466,14 @@ export function settings(e, env) {
   if (ty === "spot") S("Style", [{ k: "font", t: "font", l: "Font" }, f && f.w ? sl("weight", "Thickness", Math.round(f.w[0]), Math.round(f.w[1]), 10) : null, co("c1", "Text"), co("c2nd", "Accent"), sl("op", "Visible", 5, 100, 1, "%")]);
   else if (!["bg", "tap"].includes(ty)) {
     const pic = ty === "image" || ty === "film" || (ty === "hand" && e.kind === "image"), own = ty === "weather" && !e.tint;
-    S("Colour", !pic && !own && [co("c1", "Colour"), ty === "time" && ["line", "stack"].includes(e.layout) && co("cm", "Minutes", true), co("c2", "Fade To", true), e.c2 && pk("gdir", "Direction", [["down", "Down"], ["across", "Across"], ["diagonal", "Diagonal"], ["center", "From the Middle"], ...(ty === "ring" ? [["along", "Along the Ring"]] : [])])], sl("op", "Visible", 5, 100, 1, "%"));
+    S("Colour", !pic && !own && [colouring(e, null, "Colour", ty === "ring"), ty === "time" && ["line", "stack"].includes(e.layout) && co("cm", "Minutes", true)], sl("op", "Visible", 5, 100, 1, "%"));
     if (ty !== "film" && !(ty === "hand" && e.kind === "image")) S("Outline", pk("look", "Look", [["fill", "Filled"], ["hollow", "Hollow"], ["both", "Filled with Outline"]]), e.look !== "fill" && [sl("line", "Line", 0.5, 12, 0.5), (e.look === "both" || pic) && co("lineC", "Line Colour", true)], e.look === "hollow" && !pic && sl("inside", "Inside", 0, 100, 1, "%"), !pic && [sl("glow", "Glow", 0, 30), e.glow > 0 && co("glowC", "Glow Colour", true)]);
   }
   const fx = "fx" in TYPES[ty].d;
   if (fx && !env.aod) S("Motion", pk("fx", "Motion", [["none", "None"], ["pulse", "Pulse"], ["blink", "Blink"], ["fade", "Breathe"], ["spin", "Spin"], ["float", "Float"]]), e.fx !== "none" && sl("fxMs", "One Round", 300, 5000, 100, " ms"));
-  if (ty !== "bg") S("Place", sl("x", "Across", -60, env.W + 60), sl("y", "Down", -60, env.H + 60), { k: "@nudge", t: "nudge", l: "One Pixel" }, "rot" in TYPES[ty].d && ty !== "value" && ty !== "dial" && ty !== "spot" && sl("rot", "Turn", -180, 180, 1, "°"), bend && [sl("curve", "Curve", -100, 100, 1), { k: "@edgeTop", t: "do", l: "Follow the Round Top" }, { k: "@edgeBottom", t: "do", l: "Follow the Round Bottom" }], { k: "@centerX", t: "do", l: "Centre Across" }, { k: "@centerY", t: "do", l: "Centre Down" });
+  if (ty !== "bg") S("Place", sl("x", "Across", -60, env.W + 60), sl("y", "Down", -60, env.H + 60), "rot" in TYPES[ty].d && ty !== "value" && ty !== "dial" && ty !== "spot" && sl("rot", "Turn", -180, 180, 1, "°"), bend && sl("curve", "Curve", -100, 100, 1), { k: "@align", t: "acts", l: "Line Up", o: [["centerX", "Middle Across"], ["centerY", "Middle Down"], ...(bend ? [["edgeTop", "Round Top"], ["edgeBottom", "Round Bottom"]] : [])] });
   return out;
 }
 
-export const make = (type, over) => ({ id: Math.random().toString(36).slice(2, 9), type, x: 106, y: 260, ...structuredClone(TYPES[type].d), ...over });
+export const make = (type, over) => modern({ id: Math.random().toString(36).slice(2, 9), type, x: 106, y: 260, ...structuredClone(TYPES[type].d), ...over });
 export { inked, mix, rgb };

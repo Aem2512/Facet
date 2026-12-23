@@ -8,14 +8,14 @@ import java.util.zip.CRC32;
 
 /** Installs faces on a pretend band that loses frames, refuses keys and checks everything it gets. Run with: java -cp ... LinkTest [face files] */
 public final class LinkTest {
-    static final class Case { String name; double lose, loseBack; boolean wrongKey, oldReply, silentResult, closes, noVersion; int status, slice = 4096, window = 8, code = 2, kept, pace; long installed = -1; MiBand.Why expected; }
+    static final class Case { String name; double lose, loseBack; String earlier; boolean inCode, crowded; boolean wrongKey, oldReply, silentResult, closes, noVersion, keeps; int status, slice = 4096, window = 8, code = 2, kept, pace; long installed = -1; MiBand.Why expected; }
 
     /** The other end of the wire. Written from the frame descriptions, not from MiBand. */
     static final class PretendBand extends Thread {
         final DataInputStream in; final OutputStream out; final byte[] key; final Case c; final Random r; final List<String> wrong = new ArrayList<>();
-        byte[] enc, dec, phone, mine = new byte[16], md5, got; int seq = 200, expect, total, part, size, most; long reported = -1; boolean signed; String shown = "", id = "";
+        final String had; byte[] enc, dec, phone, mine = new byte[16], md5, got; int seq = 200, expect, total, part, size, most; long reported = -1; boolean signed; String shown, id = ""; boolean stale, fresh;
         final ByteArrayOutputStream file = new ByteArrayOutputStream(); int removed;
-        PretendBand(InputStream in, OutputStream out, byte[] key, Case c, long seed) { this.in = new DataInputStream(in); this.out = out; this.key = key; this.c = c; r = new Random(seed); r.nextBytes(mine); setDaemon(true); }
+        PretendBand(InputStream in, OutputStream out, byte[] key, Case c, long seed) { this.in = new DataInputStream(in); this.out = out; this.key = key; this.c = c; had = c.earlier != null ? c.earlier : "1676121220"; shown = c.installed < 0 ? "100000001" : had; r = new Random(seed); r.nextBytes(mine); setDaemon(true); }
         static int crc(byte[] b) { int crc = 0; for (byte x : b) for (int j = 0; j < 8; j++) { crc <<= 1; if ((((crc >> 16) & 1) ^ ((x >> j) & 1)) == 1) crc ^= 0x8005; } return Integer.reverse(crc) >>> 16; }
         void frame(int type, int s, byte[] b) throws IOException {
             if (type != 2 && r.nextDouble() < c.loseBack) return;
@@ -68,12 +68,12 @@ public final class LinkTest {
                 say(cmd(20, 3));                                                               // a band also asks for things of its own
             } else if (t == 2 && s == 2) say(cmd(2, 2).sub(4, new Wire().sub(3, new Wire().text(1, "SERIAL").text(2, "3.1.0").text(4, "M2400B1"))));
             else if (t == 2 && s == 1) say(cmd(2, 1).sub(4, new Wire().sub(2, new Wire().sub(1, new Wire().num(1, 77).num(2, 2)))));
-            else if (t == 4 && s == 0) { Wire l = new Wire().sub(1, new Wire().text(1, "100000001").text(2, "Built In").num(3, 1).num(4, 0).num(5, 65536)); if (c.installed >= 0) l.sub(1, new Wire().text(1, "1676121220").text(2, "Zoom Dial").num(3, 0).num(4, 1).num(5, c.installed)); if (file.size() > 0) l.sub(1, new Wire().text(1, id).text(2, "New").num(3, 0).num(4, 1).num(5, 1)); say(cmd(4, 0).sub(6, new Wire().sub(1, l))); }
-            else if (t == 4 && s == 1) { shown = m.sub(6).text(2); say(cmd(4, 1).sub(6, new Wire().num(4, 1))); }
-            else if (t == 4 && s == 2) { removed++; c.installed = -1; say(cmd(4, 2).sub(6, new Wire().num(4, 1))); }
+            else if (t == 4 && s == 0) { Wire l = new Wire().sub(1, new Wire().text(1, "100000001").text(2, "Built In").num(3, shown.equals("100000001") ? 1 : 0).num(4, 0).num(5, 65536)); if (c.installed >= 0) l.sub(1, new Wire().text(1, had).text(2, "Zoom Dial").num(3, shown.equals(had) ? 1 : 0).num(4, 1).num(5, c.installed)); if (file.size() > 0 && !(c.installed >= 0 && id.equals(had))) l.sub(1, new Wire().text(1, id).text(2, "New").num(3, 0).num(4, 1).num(5, 1)); say(cmd(4, 0).sub(6, new Wire().sub(1, l))); }
+            else if (t == 4 && s == 1) { if (stale && !m.sub(6).text(2).equals(shown)) stale = false; shown = m.sub(6).text(2); say(cmd(4, 1).sub(6, new Wire().num(4, 1))); }
+            else if (t == 4 && s == 2) { boolean ok = !c.keeps && !shown.equals(m.sub(6).text(2)); if (ok) { removed++; c.installed = -1; } say(cmd(4, 2).sub(6, new Wire().num(4, ok ? 1 : 0))); }
             else if (t == 4 && s == 4) {
                 Wire.In p = m.sub(6).sub(6); id = p.text(1); size = (int) p.num(2, -1); reported = p.num(3, -1);
-                int st = c.status != 0 ? c.status : c.installed >= reported ? 5 : 0;
+                int st = c.status != 0 ? c.status : c.crowded && c.installed >= 0 ? 3 : c.installed >= reported && id.equals(had) ? 5 : 0;
                 say(cmd(4, 4).sub(6, c.oldReply ? new Wire().num(5, st) : new Wire().sub(9, new Wire().text(1, id).num(2, st).num(4, c.slice))));
             } else if (t == 22 && s == 0) {
                 Wire.In q = m.sub(24).sub(1); md5 = q.bytes(2); if (q.num(1, 0) != 16 || q.num(3, 0) != size) wrong.add("transfer request");
@@ -90,7 +90,7 @@ public final class LinkTest {
                 byte[] f = file.toByteArray(), head = Arrays.copyOf(f, f.length - 4); CRC32 crc = new CRC32(); crc.update(head); long k = crc.getValue(), sent = 0; for (int j = 0; j < 4; j++) sent |= (f[f.length - 4 + j] & 255L) << (8 * j);
                 if (k != sent) wrong.add("crc32"); if (f[0] != 0 || f[1] != 16 || !Arrays.equals(Arrays.copyOfRange(f, 2, 18), md5)) wrong.add("file head");
                 if (f.length - 26 != size - c.kept) wrong.add("size " + (f.length - 26));
-                if (!c.silentResult) say(cmd(4, 5).sub(6, new Wire().sub(7, new Wire().text(1, id).num(2, c.code))));
+                stale = c.installed >= 0 && id.equals(had); if (!c.silentResult) say(cmd(4, 5).sub(6, new Wire().sub(7, new Wire().text(1, id).num(2, c.code))));
             }
             return false;
         }
@@ -106,17 +106,17 @@ public final class LinkTest {
             byte[] k = key.clone(); if (c.wrongKey) k[3] ^= 1;
             StringBuilder log = new StringBuilder(); int[] last = {-1}; List<String> bad = new ArrayList<>();
             MiBand m = new MiBand(a.getInputStream(), a.getOutputStream(), k, s -> { synchronized (log) { log.append(s).append('\n'); } }, 400);
-            MiBand.Why why = null; String how = "";
+            MiBand.Why why = null; String how = ""; String[] now = {null};
             try {
                 m.open("Test Phone", 36); MiBand.Info i = m.info(); if (i.battery != 77 || !i.model.equals("M2400B1")) bad.add("info " + i.battery + i.model);
-                m.install(file, p -> { if (p < last[0]) bad.add("progress back to " + p); last[0] = p; });
+                now[0] = m.install(file, c.earlier, p -> { if (p < last[0]) bad.add("progress back to " + p); last[0] = p; });
             } catch (MiBand.Trouble e) { why = e.why; how = e.getMessage(); }
             m.close(); a.close(); band.join(2000);
             if (why != c.expected) bad.add("ended with " + why + " (" + how + ")");
             bad.addAll(band.wrong);
             if (c.expected == null) {
-                byte[] f = band.file.toByteArray(); if (f.length < 26 || !Arrays.equals(Arrays.copyOfRange(f, 22, f.length - 4), Arrays.copyOfRange(file, c.kept, file.length))) bad.add("the file arrived different");
-                if (!band.shown.equals(MiBand.idOf(file))) bad.add("not shown"); if (last[0] != 100) bad.add("progress ended at " + last[0]); if (band.most > c.window) bad.add("window " + band.most);
+                byte[] f = band.file.toByteArray(); if (f.length < 26 || !Arrays.equals(Arrays.copyOfRange(f, 22, f.length - 4), Arrays.copyOfRange(now[0].equals(MiBand.idOf(file)) ? file : MiBand.renumber(file, MiBand.idOf(file), now[0]), c.kept, file.length))) bad.add("the file arrived different");
+                if (!band.shown.equals(now[0])) bad.add("not shown"); if (c.installed >= 0 && !c.keeps) bad.add("two versions stayed"); if (c.inCode && !now[0].equals("1676121220")) bad.add("renumbered a face that names its number"); if (band.stale) bad.add("the band still shows the old version"); if (last[0] != 100) bad.add("progress ended at " + last[0]); if (band.most > c.window) bad.add("window " + band.most);
             }
             if (log.toString().contains("SERIAL")) bad.add("serial in the log");
             return bad.isEmpty() ? null : bad + "\n" + log;
@@ -132,10 +132,10 @@ public final class LinkTest {
         Random r = new Random(5); byte[] f = face(300_000, r);
         List<Case> l = new ArrayList<>(List.of(
             of("plain", null, c -> { }), of("older replies", null, c -> c.oldReply = true), of("no version answer", null, c -> c.noVersion = true), of("loses 5%", null, c -> c.lose = 0.05), of("loses 5% both ways", null, c -> { c.lose = 0.05; c.loseBack = 0.05; c.slice = 2048; }),
-            of("window 1", null, c -> c.window = 1), of("window 64", null, c -> { c.window = 64; c.lose = 0.02; }), of("small slices", null, c -> { c.slice = 244; c.window = 32; }), of("continues", null, c -> c.kept = 123_456), of("same face, newer there", null, c -> c.installed = 999_999),
+            of("window 1", null, c -> c.window = 1), of("window 64", null, c -> { c.window = 64; c.lose = 0.02; }), of("small slices", null, c -> { c.slice = 244; c.window = 32; }), of("continues", null, c -> c.kept = 123_456), of("same face, newer there", null, c -> c.installed = 999_999), of("same face, can't be removed", null, c -> { c.installed = 5; c.keeps = true; }), of("new version", null, c -> c.installed = 65536), of("third version", null, c -> { c.installed = 65536; c.earlier = "1676121227"; }), of("number in its code", null, c -> { c.installed = 65536; c.inCode = true; }), of("no room for both", null, c -> { c.installed = 65536; c.crowded = true; }),
             of("no result", null, c -> c.silentResult = true), of("wrong key", MiBand.Why.WRONG_KEY, c -> c.wrongKey = true), of("low battery", MiBand.Why.LOW_BATTERY, c -> c.status = 4), of("full", MiBand.Why.FULL, c -> c.status = 3), of("busy", MiBand.Why.BUSY, c -> c.status = 1),
             of("failed install", MiBand.Why.BROKEN, c -> c.code = 1), of("walks away", MiBand.Why.LOST, c -> c.closes = true)));
-        List<Object[]> jobs = new ArrayList<>(); for (Case c : l) jobs.add(new Object[]{c, f});
+        List<Object[]> jobs = new ArrayList<>(); byte[] named = f.clone(); System.arraycopy("/market/1676121220/x".getBytes(), 0, named, 150_000, 20); for (Case c : l) jobs.add(new Object[]{c, c.inCode ? named : f});
         for (String p : a) { byte[] real = Files.readAllBytes(Path.of(p)); jobs.add(new Object[]{of(Path.of(p).getFileName().toString(), null, c -> c.lose = 0.01), real}); }
         long t0 = System.currentTimeMillis(); int[] bad = {0};
         jobs.parallelStream().forEach(j -> { Case c = (Case) j[0]; try { long t = System.currentTimeMillis(); String e = run(c, (byte[]) j[1], c.name.hashCode()); synchronized (bad) { if (e != null) bad[0]++; System.out.println((e == null ? "ok    " : "WRONG ") + c.name + "  " + (System.currentTimeMillis() - t) + " ms" + (e == null ? "" : "  " + e)); } } catch (Exception e) { synchronized (bad) { bad[0]++; System.out.println("WRONG " + c.name + " " + e); } } });

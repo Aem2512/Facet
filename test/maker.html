@@ -4,7 +4,7 @@
 import { Sim, parseFace } from "/js/sim.js";
 import { NativeScreen } from "/js/native.js";
 import { Maker, TYPES } from "/js/maker/maker.js";
-import { settings, make } from "/js/maker/parts.js";
+import { settings, make, changed } from "/js/maker/parts.js";
 import { TEMPLATES } from "/js/maker/templates.js";
 const q = new URLSearchParams(location.search), log = (s) => { document.getElementById("l").textContent += s + "\n"; }, sim = new Sim(() => {}), results = (window.results = []);
 const mk = (window.mk = new Maker({ post: (m) => { if (m.type === "mkerror") log("ERROR " + m.msg); }, sim, el: document.getElementById("m"), base: location.origin + "/" }));
@@ -32,8 +32,8 @@ try {
   if (sweep) {
     const P = Maker.blank("band11"); mk.P = mk.P || P; const env = { W: 212, H: 520, fonts: mk.fonts, aod: false }, tries = {}, t0 = performance.now(); let id = 0;
     const list = (e) => settings(e, env).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets", "x", "y"].includes(r.k));
-    const put = (e, k, v) => { if (k === "curve") e.bend = v ? 5000 / v : 0; else e[k] = v; };
-    const ends = (r) => r.t === "slider" ? [r.min, r.max] : r.t === "pick" ? r.o.map((o) => o[0]) : r.t === "switch" ? [true, false] : r.t === "color" && r.none ? [null] : [];
+    const put = (e, k, v) => Object.assign(e, changed(e, k, v));
+    const ends = (r) => r.t === "slider" ? [r.min, r.max] : r.t === "pick" ? r.o.map((o) => o[0]) : r.t === "switch" ? [true, false] : r.t === "color" && r.none ? [null] : r.t === "stops" ? [[["#ff0000", 0], ["#00ff00", 0], ["#0000ff", 100]], [["#ffffff", 40], ["#000000", 40]]] : [];
     const draw = (e, note) => { for (const aod of [false, true]) { if (aod && e.type === "film") continue; tries[e.type] = (tries[e.type] || 0) + 1; mk.cache.clear(); mk.draw1({ ...e, id: "s" + id++ }, aod, 1); const c = [...mk.cache.values()][0]; if (c.bad) { results.push({ name: e.type, error: note + ": " + c.bad.message }); log("FAIL " + e.type + " " + note + " " + c.bad.message); } } };
     for (const type of Object.keys(TYPES)) {
       const base = make(type, { x: 106, y: 260 });
@@ -50,8 +50,8 @@ try {
     for (let j = 0; j < 3; j++) {
       const type = pickOne(Object.keys(TYPES)), e = make(type, { x: 40 + Math.random() * 130, y: 60 + Math.random() * 380 }); names.push(type); P.wake.push(e); mk.P = mk.P || P;
       for (let z = 0; z < 6; z++) { const rows = settings(e, { W: 212, H: 520, fonts: mk.fonts, aod: false }).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets"].includes(r.k)), r = pickOne(rows); if (!r) continue;
-        const v = r.t === "slider" ? r.min + Math.round((Math.random() * (r.max - r.min)) / r.step) * r.step : r.t === "pick" ? pickOne(r.o)[0] : r.t === "switch" ? Math.random() < 0.5 : r.t === "color" ? pickOne(["#ff0044", "#00ffaa", "#3355ff", r.none ? null : "#ffffff"]) : r.t === "font" ? pickOne(mk.fonts.list).id : r.t === "icon" ? pickOne(["heart", "bolt", "mosque", "sun"]) : r.t === "multi" ? r.o.filter(() => Math.random() < 0.3).map((o) => o[0]) : r.t === "text" ? pickOne(["İğş 42", "%", "°", "A\nB", "", "Çok uzun bir yazı"]) : null;
-        if (r.k === "curve") e.bend = v ? 5000 / v : 0; else if (r.k !== "x" && r.k !== "y") e[r.k] = v; }
+        const v = r.t === "slider" ? r.min + Math.round((Math.random() * (r.max - r.min)) / r.step) * r.step : r.t === "pick" ? pickOne(r.o)[0] : r.t === "switch" ? Math.random() < 0.5 : r.t === "color" ? pickOne(["#ff0044", "#00ffaa", "#3355ff", r.none ? null : "#ffffff"]) : r.t === "font" ? pickOne(mk.fonts.list).id : r.t === "icon" ? pickOne(["heart", "bolt", "mosque", "sun"]) : r.t === "multi" ? r.o.filter(() => Math.random() < 0.3).map((o) => o[0]) : r.t === "text" ? pickOne(["İğş 42", "%", "°", "A\nB", "", "Çok uzun bir yazı"]) : r.t === "stops" ? Array.from({ length: 2 + Math.floor(Math.random() * 4) }, () => [pickOne(["#ff0044", "#00ffaa", "#3355ff", "#ffd60a"]), Math.random() * 100]) : null;
+        if (r.k !== "x" && r.k !== "y") Object.assign(e, changed(e, r.k, v)); }
     }
     try { await compare(P, names.join("+"), false); } catch (e) { results.push({ name: names.join("+"), error: e.message, P: JSON.stringify(P) }); log("FAIL " + names + " " + e.message); }
   }

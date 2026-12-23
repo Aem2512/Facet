@@ -62,6 +62,38 @@ object Library {
         tmp.renameTo(index(c))
     }
 
+    /** A face number of the same length that starts like this one. */
+    fun number(like: String): String { val n = maxOf(like.length, 10); return like.take(n - 5).padEnd(n - 5, '0') + (0..99999).random().toString().padStart(5, '0') }
+
+    /** A copy the band takes for another face: with its own number and name. Null when the file has no place for them. */
+    fun twin(b: ByteArray, number: String, title: String): ByteArray? = try {
+        if (starts(b, 0, MAGIC)) {
+            val o = b.copyOf()
+            val id = number.toByteArray(Charsets.US_ASCII)
+            for (i in 0 until 32) if (i < id.size || o[0x28 + i] != 0.toByte()) o[0x28 + i] = id.getOrElse(i) { 0 }
+            // the title stands in the head, unless it's kept in a table of several languages
+            if (!(0..3).all { o[0x68 + it] == 0xFF.toByte() }) { var t = title; while (t.toByteArray().size > 55) t = t.dropLast(1); val n = t.toByteArray(); for (i in 0 until 56) o[0x68 + i] = n.getOrElse(i) { 0 } }
+            o
+        } else if (band7(b)) {
+            val out = ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use { z ->
+                ZipInputStream(ByteArrayInputStream(b)).use { s ->
+                    generateSequence { s.nextEntry }.forEach { e ->
+                        var d = limited(s, MAX_FILE)
+                        if (e.name == "app.json") { val j = JSONObject(d.toString(Charsets.UTF_8).removePrefix("\uFEFF")); j.getJSONObject("app").put("appId", number.toLong()).put("appName", title); d = j.toString().toByteArray() }
+                        // stored, not packed, like the faces known to install
+                        val c = java.util.zip.CRC32().apply { update(d) }
+                        z.putNextEntry(java.util.zip.ZipEntry(e.name).apply { method = java.util.zip.ZipEntry.STORED; size = d.size.toLong(); compressedSize = d.size.toLong(); crc = c.value })
+                        z.write(d); z.closeEntry()
+                    }
+                }
+            }
+            out.toByteArray()
+        } else null
+    } catch (_: Exception) {
+        null
+    }
+
     fun idOf(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).take(10).joinToString("") { "%02x".format(it) }
 
     fun nameOf(c: Context, uri: Uri): String {

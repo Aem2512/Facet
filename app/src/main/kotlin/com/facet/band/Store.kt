@@ -22,6 +22,7 @@ class StoreFile(val dev: String, val url: String, val size: Long, val sha: Strin
 class StoreFace(
     val id: String, val name: String, val author: String, val authorUrl: String, val license: String, val source: String,
     val category: String, val description: String, val pic: String, val picPro: String?, val files: List<StoreFile>,
+    val wide: Boolean,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
 )
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
@@ -58,6 +59,7 @@ object Store {
                     x.getString("id"), x.getString("name"), x.optString("author"), x.optString("author_url"), x.optString("license"), x.optString("source"),
                     x.optString("category"), x.optString("description"), x.getString("pic"), x.optString("pic_pro").ifEmpty { null },
                     (0 until a.length()).map { a.getJSONObject(it) }.map { StoreFile(it.getString("dev"), it.getString("url"), it.getLong("size"), it.getString("sha256"), it.optString("label").ifEmpty { null }) },
+                    x.optString("made_for") == "pro",
                 )
             },
         )
@@ -128,6 +130,7 @@ object Store {
     /** Other places with faces. Their files are opened in the browser and come back through "Open with". */
     val SITES = listOf(
         Triple("Watchfaces by Hassan Shakil", "Free and open source", Uri.parse("https://watchfaces.ihassn.com")),
+        Triple("OpenMemeBand Store", "Made for Band 10 and 11, with their app", Uri.parse("https://store.omb.touchtech.club")),
         Triple("AmazfitWatchFaces", "The biggest community site", Uri.parse("https://amazfitwatchfaces.com")),
         Triple("AstroBox", "Community store, free and paid", Uri.parse("https://astrobox.online")),
     )

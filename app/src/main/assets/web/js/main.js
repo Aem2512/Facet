@@ -142,7 +142,7 @@ const b64bytes = (b) => { let s = ""; for (let i = 0; i < b.length; i += 32768) 
 window.Facet = {
   sim, stage, maker,
   // ---- the face maker (js/maker)
-  mkOpen(json, top, bottom) { maker.ins = { t: top, b: bottom }; maker.open(json).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
+  mkOpen(json, top, bottom, draft) { maker.ins = { t: top, b: bottom }; maker.open(json, draft).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
   mkNew(id, dev, name) { return maker.boot.then(() => maker.fresh(id, dev, name)).then((P) => post({ type: "mknew", id: P.id, name: P.name, json: JSON.stringify(P) })); },
   mkClose() { maker.close(); stage.last = performance.now(); stage.dirty = true; },
   mkInsets(t, b) { maker.ins = { t, b }; maker.dirty = true; },
@@ -174,7 +174,7 @@ window.Facet = {
   state(s) { touched = performance.now(); sim.setState(s); },
   _state(s) { stage.on.jump(s === "ON" ? 1 : s === "AOD" ? 0.28 : 0); lastTint = -1e9; stage.snap = true; },
   toggle() { this.state(sim.state === "ON" ? "AOD" : "ON"); },
-  values(o) { sim.setValues(o); }, time(o) { sim.setTime(o); post({ type: "clock", ms: sim.now(), speed: sim.speed }); }, speed(x) { sim.setSpeed(x); post({ type: "clock", ms: sim.now(), speed: x }); },
+  values(o) { sim.setValues(o); if (maker.active) maker.refresh(true); }, time(o) { sim.setTime(o); if (maker.active) maker.refresh(true); post({ type: "clock", ms: sim.now(), speed: sim.speed }); }, speed(x) { sim.setSpeed(x); post({ type: "clock", ms: sim.now(), speed: x }); },
   clock() { post({ type: "clock", ms: sim.now(), speed: sim.speed }); },
   finish(b, s) { stage.finish(b, s); }, layout(n, t, b) { stage.layout(n, { t, b }); if (n === "peek") stage.reset(); },
   flat(on) { flat = on; stage.flat.to = on ? 1 : 0; if (on) stage.reset(); }, raw(on) { raw = on; sim.force = true; },

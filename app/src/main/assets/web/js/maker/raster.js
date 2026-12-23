@@ -42,19 +42,36 @@ export const rgb = (h) => { h = String(h || "#ffffff").replace("#", ""); if (h.l
 export const hex = (r, g, b) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
 export const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return hex(...p.map((v, i) => v + (q[i] - v) * t)); };
 
-/** Colour at a place: plain, or a gradient over the box [x, y, w, h]. */
+/**
+ * Colour at a place: plain, or a gradient over the box [x, y, w, h].
+ * grad: { t: line | round | sweep | along, a: direction (0 up, 90 right), x, y: its middle in %,
+ *         s: [[colour, place in %], ...], m: there and back, h: hard edges }
+ */
+export function ramp(G) {                                               // 257 steps of red, green, blue
+  const l = G.s.map(([c, p]) => [rgb(c), p / 100]).sort((a, b) => a[1] - b[1]), n = l.length, o = new Float32Array(257 * 3);
+  for (let i = 0; i <= 256; i++) {
+    let t = i / 256; if (G.m) t = 1 - Math.abs(2 * t - 1);
+    let k = 0; while (k < n - 1 && t >= l[k + 1][1]) k++;
+    let c = l[k][0], d = c, f = 0;
+    if (k < n - 1 && t > l[k][1]) { const at = (t - l[k][1]) / Math.max(1e-6, l[k + 1][1] - l[k][1]); d = l[k + 1][0]; f = G.h ? 0 : at; }
+    if (G.h) { const j = Math.min(n - 1, Math.floor(t * n)); c = d = l[j][0]; f = 0; }
+    for (let j = 0; j < 3; j++) o[i * 3 + j] = c[j] + (d[j] - c[j]) * f;
+  }
+  return o;
+}
 function paint(st, box) {
-  const a = rgb(st.c1);
-  if (!st.c2 || st.c2 === st.c1) return () => a;
-  const b = rgb(st.c2), [bx, by, bw, bh] = box, out = [0, 0, 0];
-  const t = st.gdir === "across" ? (x) => (x - bx) / bw : st.gdir === "diagonal" ? (x, y) => ((x - bx) / bw + (y - by) / bh) / 2
-    : st.gdir === "center" ? (x, y) => Math.hypot((x - bx - bw / 2) / (bw / 2), (y - by - bh / 2) / (bh / 2)) / 1.1
-      : typeof st.gdir === "function" ? st.gdir : (x, y) => (y - by) / bh;
-  return (x, y) => { const k = Math.max(0, Math.min(1, t(x, y))); for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * k; return out; };
+  const a = rgb(st.c1), G = st.grad;
+  if (!G || !G.s || G.s.length < 2) return () => a;
+  const [bx, by, bw, bh] = box, out = [0, 0, 0], L = ramp(G), A = ((G.a ?? 180) * Math.PI) / 180, cx = bx + (bw * (G.x ?? 50)) / 100, cy = by + (bh * (G.y ?? 50)) / 100;
+  const sx = Math.sin(A), sy = -Math.cos(A), len = Math.abs(bw * sx) + Math.abs(bh * sy) || 1, mx = bx + bw / 2, my = by + bh / 2;
+  const t = G.t === "round" ? (x, y) => Math.hypot((x - cx) / (bw / 2), (y - cy) / (bh / 2)) / 1.1
+    : G.t === "sweep" ? (x, y) => ((((Math.atan2(x - cx, cy - y) - A) / (2 * Math.PI)) % 1) + 1) % 1
+      : G.t === "along" && st.along ? st.along : (x, y) => ((x - mx) * sx + (y - my) * sy) / len + 0.5;
+  return (x, y) => { const k = Math.round(Math.max(0, Math.min(1, t(x, y))) * 256) * 3; out[0] = L[k]; out[1] = L[k + 1]; out[2] = L[k + 2]; return out; };
 }
 
 /**
- * A finished picture from a shape. style: c1, c2, gdir, look (fill, hollow, both), line (outline
+ * A finished picture from a shape. style: c1, grad, look (fill, hollow, both), line (outline
  * width), lineC, inside (0-100, how much of the fill stays when hollow), op, glow, glowC.
  * box: where the gradient runs, in this picture's pixels.
  */
@@ -82,7 +99,7 @@ export function finish(m, st, box) {
   g.putImageData(im, 0, 0);
   if (!(st.glow > 0)) return c;
   const out = cv(w, h), k = out.getContext("2d", { willReadFrequently: true }), tint = cv(w, h), q = tint.getContext("2d");
-  q.drawImage(c, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = st.glowC || st.c1; q.fillRect(0, 0, w, h);
+  q.drawImage(c, 0, 0); q.globalCompositeOperation = "source-in"; q.fillStyle = st.glowC || st.c1; if (st.glowC || !st.grad) q.fillRect(0, 0, w, h);
   k.filter = `blur(${(st.glow / 2.2).toFixed(2)}px)`; k.drawImage(tint, 0, 0); k.drawImage(tint, 0, 0); k.filter = "none"; k.drawImage(c, 0, 0);
   return out;
 }

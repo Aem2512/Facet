@@ -1,10 +1,15 @@
 // node tools/test_light.mjs : animations made light must still show the same pictures
-import { lighten, rle1, thin } from "../app/src/main/assets/web/js/maker/light.js";
+import { lighten, rle1, thin, indexed } from "../app/src/main/assets/web/js/maker/light.js";
 import { packFace } from "../app/src/main/assets/web/js/maker/pack.js";
 import { parseFace, unrle } from "../app/src/main/assets/web/js/face.js";
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log("FAIL", m); } };
 let seed = 7; const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
 for (let k = 0; k < 4000; k++) { const n = 1 + Math.floor(rnd() * 700), v = 1 + Math.floor(rnd() * 5), a = Uint8Array.from({ length: n }, () => (rnd() < 0.7 ? 0 : Math.floor(rnd() * v))), b = unrle(rle1(a), n, 1); ok(b.every((x, i) => x === a[i]), "rle1 " + n); }
+{ // few colours stay exactly as they are; too many are refused
+  const fr = Array.from({ length: 5 }, (_, f) => { const rgba = new Uint8Array(60 * 41 * 4); for (let p = 0; p < rgba.length; p += 4) { const v = Math.floor(rnd() * 40); if (v > 9) { rgba[p] = v * 6; rgba[p + 1] = 9; rgba[p + 2] = f * 20; rgba[p + 3] = v * 5; } } return { w: 60, h: 41, rgba }; }), z = indexed(fr);
+  const f = parseFace(packFace({ id: "1", title: "t", preview: { w: 2, h: 2, rgba: new Uint8Array(16) }, screens: [[{ t: "list", src: "0841", values: [0, 1, 2, 3, 4], frames: z, x: 0, y: 0 }]] })), L = [...f.lists.values()][0];
+  ok(L.n === 5 && fr.every((k, i) => { const g = L.frames[i](); return k.rgba.every((v, j) => g[j] === v); }), "indexed is exact"); const g = { w: 300, h: 1, rgba: Uint8Array.from({ length: 1200 }, (_, i) => (i % 4 === 3 ? 255 : i % 4 ? i >> 4 : i >> 2)) }; ok(indexed([g])[0].z.length < 1300, "more colours"); ok(indexed([{ w: 200, h: 200, rgba: Uint8Array.from({ length: 160000 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(rnd() * 256))) }]) === null, "too many colours");
+}
 const S = (v) => Math.max(0, Math.min(255, v | 0));
 // kinds of animation (film has every colour there is, the hardest case for 256): a small moving ball on a photo-like ground, a film where all moves, noise, see-through, scenes that change
 const kinds = {

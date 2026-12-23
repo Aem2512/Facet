@@ -63,7 +63,6 @@ import io.github.tianli0.coui17.patterns.ErrorState
 import io.github.tianli0.coui17.patterns.GroupCard
 import io.github.tianli0.coui17.patterns.LoadingState
 import io.github.tianli0.coui17.patterns.PageDefaults
-import io.github.tianli0.coui17.patterns.PanelSheet
 import io.github.tianli0.coui17.patterns.SectionHeader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,7 +125,9 @@ private fun shape(d: StoreDevice) = GenericShape { z, _ ->
 }
 
 @Composable
-private fun Preview(f: StoreFace, d: StoreDevice, modifier: Modifier) {
+private fun Preview(f: StoreFace, on: StoreDevice, modifier: Modifier) {
+    // a face for the wide screen is shown on one, whatever band is chosen
+    val d = if (f.wide && on.h >= on.w * 1.7f) WIDE else on
     val ctx = LocalContext.current
     val path = if (d.h < d.w * 1.7f) f.picPro ?: f.pic else f.pic
     val pic by produceState(Store.cachedPicture(path)?.asImageBitmap(), path) {
@@ -139,6 +140,8 @@ private fun Preview(f: StoreFace, d: StoreDevice, modifier: Modifier) {
         }
     }
 }
+
+private val WIDE = StoreDevice("wide", "Band Pro", 336, 480, 48)
 
 fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     val cat = s.catalog
@@ -173,11 +176,19 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
         }
     }
     if (shown.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
-    items(shown.chunked(3), key = { r -> "s" + r.joinToString { it.id } }) { row ->
+    fun tiles(l: List<StoreFace>) = items(l.chunked(3), key = { r -> "s" + r.joinToString { it.id } }) { row ->
         Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (f in row) Box(Modifier.weight(1f)) { Tile(f, dev, f.files.any { x -> x.dev == dev.id && band.faces.any { it.id == x.libraryId } }) { s.detail = f } }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+    val (wide, own) = if (dev.h >= dev.w * 1.7f) shown.partition { it.wide } else emptyList<StoreFace>() to shown
+    if (own.isNotEmpty() && wide.isNotEmpty()) item(key = "ownhead") { SectionHeader("Made for ${dev.name}") }
+    tiles(own)
+    if (wide.isNotEmpty()) {
+        item(key = "widehead") { SectionHeader("Made for the Band Pro") }
+        item(key = "widenote") { Text("Drawn for the Pro's wide screen. They run on your band too, but look squeezed there.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
+        tiles(wide)
     }
     sites()
 }
@@ -204,7 +215,7 @@ private fun Tile(f: StoreFace, d: StoreDevice, have: Boolean, open: () -> Unit) 
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(COUITheme.colorScheme.surfaceContainer).clickable(onClick = open).padding(vertical = 14.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.height(if (d.h < d.w * 1.7f) 120.dp else 148.dp), contentAlignment = Alignment.Center) { Preview(f, d, Modifier) }
+        Box(Modifier.height(if (d.h < d.w * 1.7f || f.wide) 120.dp else 148.dp), contentAlignment = Alignment.Center) { Preview(f, d, Modifier) }
         Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Text(if (have) "Added" else f.author, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (have) COUITheme.colorScheme.primary else COUITheme.colorScheme.onSurfaceSecondary)
     }
@@ -220,9 +231,10 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
     val dev = s.catalog?.devices?.firstOrNull { it.id == s.dev } ?: return
     val files = f.files.filter { it.dev == dev.id }
     Solid {
-        PanelSheet(show = s.detail != null, title = f.name, onDismissRequest = { s.detail = null }) {
+        GreySheet(show = s.detail != null, title = f.name, onDismissRequest = { s.detail = null }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Preview(f, dev, Modifier.height(270.dp))
+                if (f.wide && dev.h >= dev.w * 1.7f) Text("Made for the Band Pro. On ${dev.name} it looks squeezed.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 12.dp))
                 Text(f.description, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter, vertical = 16.dp))
                 GroupCard {
                     files.forEachIndexed { i, x ->

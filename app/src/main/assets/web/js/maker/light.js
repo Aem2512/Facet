@@ -116,7 +116,8 @@ function stream(pal, ix) {
 }
 
 /**
- * p: { frames: [{ w, h, rgba }], ms, x, y } on a W x H screen with corners of radius R.
+ * p: { frames: [{ w, h, rgba }], ms, x, y, tail } on a W x H screen with corners of radius R.
+ * tail: so many of the frames, at the end, only repeat the last picture.
  * free: the owner chose the speed, so only the size of the file is kept in bounds.
  * Returns { still: { w, h, rgba, x, y } | null, frames: [{ w, h, z }], ms, x, y, bytes, was }.
  */
@@ -129,6 +130,7 @@ export async function lighten(p, { W, H, R, room = 1.5e6, free = false, rest = a
     const X = x + p.x + 0.5, Y = y + p.y + 0.5, dx = X - Math.min(Math.max(X, R), W - R), dy = Y - Math.min(Math.max(Y, R), H - R);
     if ((dx || dy) && dx * dx + dy * dy > (R + 1.5) * (R + 1.5)) out[i] = 1;
   }
+  const tail = p.tail || 0; if (tail) p = { ...p, frames: p.frames.slice(0, p.frames.length - tail) };
   const T = p.frames.length * p.ms, colours = new Colours(); let best = null, count = p.frames.length;
   for (let round = 0; round < 12; round++) {
     const level = Math.min(round, 2), hold = [9, 13, 18][level], tol = [4, 8, 14][level];
@@ -153,8 +155,10 @@ export async function lighten(p, { W, H, R, room = 1.5e6, free = false, rest = a
     r++; b++; if ((r - l) & 1) { if (r < w) r++; else if (l) l--; else r++; }        // even widths, like in known faces
     const bw = r - l, bh = b - t, holes = m < bw * bh * 0.6;
     // the fixed picture: everything outside the moving area, and inside it what stands still
-    let still = null; const S = kept[0].slice(); let ink = 0;
-    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if ((x >= l && x < r && y >= t && y < b && !holes) || moves[i]) S[i * 4 + 3] = 0; else if (S[i * 4 + 3]) ink++;
+    // while it rests, the pictures are empty and the last one shows from below; for that, all must cover it fully
+    const last = kept[kept.length - 1]; let solid = tail > 0; if (solid) for (const f of kept) for (let i = 0; i < n && solid; i++) if (moves[i] && f[i * 4 + 3] !== 255) solid = false;
+    let still = null; const S = (solid ? last : kept[0]).slice(); let ink = 0;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (!solid && ((x >= l && x < r && y >= t && y < b && !holes) || moves[i])) S[i * 4 + 3] = 0; else if (S[i * 4 + 3]) ink++;
     if (ink) still = { w, h, rgba: S, x: p.x, y: p.y };
     const cut = (src) => { const o = new Uint8Array(bw * bh * 4); for (let y = 0; y < bh; y++) o.set(src.subarray(((y + t) * w + l) * 4, ((y + t) * w + Math.min(w, r)) * 4), y * bw * 4); return o; };
     let skip = null; if (holes) { skip = new Uint8Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) skip[y * bw + x] = x + l < w && moves[(y + t) * w + x + l] ? 0 : 1; }
@@ -165,10 +169,30 @@ export async function lighten(p, { W, H, R, room = 1.5e6, free = false, rest = a
     if (set.err <= 2.5) { const tb = table(set); frames = part.map((f) => ({ w: bw, h: bh, z: stream(tb, numbers(f, bw, skip, colours, set, tol)) })); } else {
       frames = []; for (const f of part) { colours.clear(); colours.add(f, skip); set = colours.pick(255, 2); frames.push({ w: bw, h: bh, z: stream(table(set), numbers(f, bw, skip, colours, set, tol)) }); await rest(); }
     }
+    if (tail) { const k = Math.min(250 - frames.length, Math.round((tail * p.ms) / Math.max(16, Math.round(ms)))), z = solid ? { w: bw, h: bh, z: stream(new Uint8Array(1024), new Uint8Array(bw * bh)) } : frames[frames.length - 1]; for (let i = 0; i < k; i++) frames.push(z); }
     const bytes = frames.reduce((k, f) => k + f.z.length, 0), flow = bytes / (T / 1000);
     best = { still, frames, ms: Math.max(16, Math.round(ms)), x: p.x + l, y: p.y + t, bytes, flow, fps: 1000 / ms, moving: m / n };
     if (bytes <= room && (free || flow <= 6.5e5 || (round > 2 && 1000 / ms <= 6))) break;
     await rest();
   }
   return best;
+}
+
+/** Pictures of one size, each { w, h, rgba }, with one byte a pixel. Up to 255 different colours stay exactly as they are; more become the closest 255, or null if those are too far off. */
+export function indexed(frames) {
+  return exact(frames) || (() => { const c = new Colours(); for (const f of frames) c.add(f.rgba); const set = c.pick(255), tb = table(set); return set.err > 2 ? null : frames.map((f) => ({ w: f.w, h: f.h, z: stream(tb, numbers(f.rgba, f.w, null, c, set, 0)) })); })();
+}
+function exact(frames) {
+  const map = new Map([[0, 0]]), pal = new Uint8Array(1024), all = [];
+  for (const f of frames) {
+    const n = f.w * f.h, ix = new Uint8Array(n), d = f.rgba; let was = 0, at = 0;
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const a = d[p + 3]; if (!a) continue;
+      const c = ((d[p] << 24) | (d[p + 1] << 16) | (d[p + 2] << 8) | a) >>> 0;
+      if (c !== was) { let k = map.get(c); if (k === undefined) { k = map.size; if (k > 255) return null; map.set(c, k); pal[k * 4] = d[p + 2]; pal[k * 4 + 1] = d[p + 1]; pal[k * 4 + 2] = d[p]; pal[k * 4 + 3] = a; } was = c; at = k; }
+      ix[i] = at;
+    }
+    all.push(ix);
+  }
+  return all.map((ix, i) => ({ w: frames[i].w, h: frames[i].h, z: stream(pal, ix) }));
 }

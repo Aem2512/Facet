@@ -20,19 +20,25 @@ import java.io.File
 class MkRow(
     val k: String, val t: String, val label: String, val sub: String?, val v: Any?, val min: Float, val max: Float, val step: Float,
     val unit: String, val opts: List<Pair<String, String>>, val none: Boolean, val many: Boolean, val own: Boolean,
+    val ask: String?,                                   // to confirm before it happens
 )
 class MkGroup(val name: String, val rows: List<MkRow>)
 class MkLayer(val id: String, val name: String, val icon: String, val hidden: Boolean, val linked: Boolean, val changed: Boolean, val sub: String?, val group: Boolean, val inside: Boolean)
-class MkSel(val id: String, val type: String, val name: String, val icon: String, val linked: Boolean, val changed: Boolean, val lock: Boolean, val only: Boolean, val groups: List<MkGroup>)
-class MkState(val id: String, val name: String, val aod: Boolean, val undo: Boolean, val redo: Boolean, val layers: List<MkLayer>, val face: List<MkRow>, val night: List<MkRow>, val own: Boolean, val bond: MkRow?, val sel: MkSel?)
+class MkSel(val id: String, val type: String, val name: String, val icon: String, val linked: Boolean, val changed: Boolean, val lock: Boolean, val only: Boolean, val turn: Boolean, val rot: Int, val groups: List<MkGroup>)
+class MkState(val id: String, val name: String, val edited: Boolean, val aod: Boolean, val undo: Boolean, val redo: Boolean, val layers: List<MkLayer>, val face: List<MkRow>, val night: List<MkRow>, val own: Boolean, val bond: MkRow?, val sel: MkSel?)
 class MkFont(val id: String, val name: String, val cat: String, val own: Boolean, val file: File?)
 class MkIcon(val id: String, val name: String, val cat: String, val vector: ImageVector)
 class MkStarter(val id: String, val name: String, val about: String, val png: ByteArray, val aod: ByteArray)
 class MkCheck(val ok: Boolean, val msg: String)
 data class Project(val id: String, val name: String, val time: Long)
 
-/** The face maker's files (projects, pictures, fonts) and what the editor last said. */
+/**
+ * The face maker's files (projects, pictures, fonts) and what the editor last said. While a design is
+ * being changed it lives in a draft beside its file; Save puts the draft in its place, and if the app
+ * is closed in between, the draft is still there.
+ */
 class Maker(private val app: Context, private val band: Band) {
+    val context get() = app
     var state by mutableStateOf<MkState?>(null)
     var projects by mutableStateOf(emptyList<Project>())
     var starters by mutableStateOf(emptyList<MkStarter>())
@@ -51,7 +57,11 @@ class Maker(private val app: Context, private val band: Band) {
     private fun dir(n: String) = File(root, n).apply { mkdirs() }
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() }
     private fun project(id: String) = File(dir("p"), "${safe(id)}.json")
-    fun picture(id: String) = File(dir("p"), "${safe(id)}.png")
+    private fun draft(id: String) = File(dir("d"), "${safe(id)}.json")
+    private fun draftPicture(id: String) = File(dir("d"), "${safe(id)}.png")
+    private fun ownPicture(id: String) = File(dir("p"), "${safe(id)}.png")
+    fun picture(id: String) = ownPicture(id).takeIf { it.exists() } ?: draftPicture(id)
+    private fun designs() = (dir("p").listFiles().orEmpty().toList() + dir("d").listFiles().orEmpty()).filter { it.extension == "json" }
     /** A picture or font the page asks for. */
     fun file(path: String): File? {
         val p = path.split('/')
@@ -71,7 +81,7 @@ class Maker(private val app: Context, private val band: Band) {
     fun icon(id: String?): MkIcon? = byId[id]
 
     fun load() {
-        projects = dir("p").listFiles { f -> f.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }.mapNotNull { f ->
+        projects = designs().distinctBy { it.name }.sortedByDescending { it.lastModified() }.mapNotNull { f ->
             try { Project(f.nameWithoutExtension, JSONObject(f.readText()).optString("name", "My Face"), f.lastModified()) } catch (_: Exception) { null }
         }
         loadFonts()
@@ -80,7 +90,7 @@ class Maker(private val app: Context, private val band: Band) {
     /** At the app's start: pictures no design uses any more go. If a design can't be read, everything stays. */
     fun tidy() {
         try {
-            val used = dir("p").listFiles { f -> f.extension == "json" }.orEmpty().joinToString("\n") { JSONObject(it.readText()); it.readText() }
+            val used = designs().joinToString("\n") { JSONObject(it.readText()); it.readText() }
             dir("a").listFiles().orEmpty().filter { it.name !in used && System.currentTimeMillis() - it.lastModified() > 3600_000 }.forEach { it.delete() }
         } catch (_: Exception) {
         }
@@ -141,10 +151,11 @@ class Maker(private val app: Context, private val band: Band) {
     fun deleteFont(f: MkFont) { f.file?.delete(); fontsChanged() }
 
     // ------------------------------------------------------------------ the editor
+    private fun list(v: List<*>): JSONArray = JSONArray().also { a -> for (x in v) a.put(if (x is List<*>) list(x) else if (x is Float) x.toDouble() else x) }
     private fun arg(v: Any?): String = when (v) {
         null -> "null"
         is String -> JSONObject.quote(v).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-        is List<*> -> JSONArray(v).toString()
+        is List<*> -> list(v).toString()
         is Float -> if (v == Math.rint(v.toDouble()).toFloat()) v.toLong().toString() else v.toString()
         else -> v.toString()
     }
@@ -155,44 +166,63 @@ class Maker(private val app: Context, private val band: Band) {
     fun check() { checks = null; band.run("Facet.mkCheck()") }
     fun insets(top: Int, bottom: Int) { if (insets != top to bottom) { insets = top to bottom; band.run("Facet.mkInsets($top,$bottom)") } }
     fun open(id: String): Boolean {
-        val f = project(id)
+        val d = draft(id)
+        val f = if (d.exists()) d else project(id)
         if (!f.exists()) return false
-        state = null; checks = null; problem = null
-        band.run("Facet.mkOpen(${arg(f.readText())},${insets.first},${insets.second})")
+        state = null; checks = null; problem = null; editing = id
+        band.run("Facet.mkOpen(${arg(f.readText())},${insets.first},${insets.second},${d.exists()})")
         return true
     }
     /** The page was built again while a project was open. */
     fun again() { sendFonts(); if (wanted) wantStarters(); state?.let { open(it.id) } }
-    fun close() { if (state != null) band.run("Facet.mkClose()"); state = null; checks = null }
+    private var editing: String? = null                 // the design the editor shows; answers about others come too late
+    /** Leaves the editor. What wasn't saved is gone, and so is a new design that never was. */
+    fun close() {
+        if (state != null) band.run("Facet.mkClose()")
+        editing?.let { drop(it) }
+        editing = null; state = null; checks = null; building = false
+        load()
+    }
+    private fun drop(id: String) { draft(id).delete(); draftPicture(id).delete(); pics++ }
+    private fun commit(id: String) {
+        if (draft(id).exists()) { draft(id).copyTo(project(id), true); if (draftPicture(id).exists()) draftPicture(id).copyTo(ownPicture(id), true) }
+        drop(id)
+        load()
+    }
     fun create(starter: String, dev: String = "band11", name: String? = null) = band.run("Facet.mkNew(${arg(starter)},${arg(dev)},${arg(name)})")
     fun wantStarters() { wanted = true; if (starters.isEmpty()) band.run("Facet.mkStarters()") }
     fun build() { if (!building) { building = true; problem = null; band.run("Facet.mkBuild()") } }
 
     fun rename(id: String, name: String) = edit(id) { it.put("name", name.trim().take(40)) }
     private fun edit(id: String, f: (JSONObject) -> Unit) { try { val p = project(id); val o = JSONObject(p.readText()); f(o); p.writeText(o.toString()) } catch (_: Exception) { }; load() }
-    fun duplicate(id: String) {
+    fun duplicate(id: String, number: String? = null, title: String? = null): String? {
+        var made: String? = null
         try {
-            val o = JSONObject(project(id).readText())
+            val o = JSONObject((project(id).takeIf { it.exists() } ?: draft(id)).readText())
             val n = java.util.UUID.randomUUID().toString().replace("-", "").take(14)
-            o.put("id", n).put("face", "16764" + (0..99999).random().toString().padStart(5, '0')).put("name", (o.optString("name") + " 2").take(40))
+            o.put("id", n).put("face", number ?: Library.number("16764")).put("name", title ?: (o.optString("name") + " 2").take(40))
             project(n).writeText(o.toString())
-            if (picture(id).exists()) picture(id).copyTo(picture(n), true)
+            if (picture(id).exists()) picture(id).copyTo(ownPicture(n), true)
+            made = n
         } catch (_: Exception) {
         }
         load()
+        return made
     }
-    fun delete(id: String) { project(id).delete(); picture(id).delete(); load() }
+    fun delete(id: String) { project(id).delete(); ownPicture(id).delete(); drop(id); load() }
 
     // ------------------------------------------------------------------ messages from the editor
     fun got(o: JSONObject) {
         when (o.optString("type")) {
             "mk" -> state = parse(o)
-            "mknew" -> { project(o.getString("id")).writeText(o.getString("json")); load(); openNew(o.getString("id")) }
+            "mknew" -> { draft(o.getString("id")).writeText(o.getString("json")); openNew(o.getString("id")) }
             "mksave" -> {
                 val id = o.getString("id")
-                project(id).writeText(o.getString("json"))
-                o.optString("png").takeIf { it.length > 8 && it != "null" }?.let { picture(id).writeBytes(Base64.decode(it, Base64.DEFAULT)); pics++ }
-                load()
+                if (id != editing) return
+                // back to how it was: nothing left to save, unless it's a new design
+                if (!o.optBoolean("edited", true) && project(id).exists()) { draft(id).delete(); draftPicture(id).delete(); return }
+                draft(id).writeText(o.getString("json"))
+                o.optString("png").takeIf { it.length > 8 && it != "null" }?.let { draftPicture(id).writeBytes(Base64.decode(it, Base64.DEFAULT)) }
             }
             "mkstarters" -> starters = o.getJSONArray("list").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.map { MkStarter(it.getString("id"), it.getString("name"), it.optString("about"), Base64.decode(it.getString("png"), Base64.DEFAULT), Base64.decode(it.getString("aod"), Base64.DEFAULT)) }
             "mkcheck" -> checks = checksOf(o.optJSONArray("list"))
@@ -208,7 +238,7 @@ class Maker(private val app: Context, private val band: Band) {
                     val b = Base64.decode(data, Base64.DEFAULT)
                     band.add(file, b) { face, error ->
                         building = false
-                        if (face == null) problem = error else { band.made(face.id, id, name); built(face) }
+                        if (face == null) problem = error else { commit(id); band.made(face.id, id, name); built(face) }
                     }
                 }.start()
             }
@@ -219,22 +249,22 @@ class Maker(private val app: Context, private val band: Band) {
     private fun rows(a: JSONArray?): List<MkRow> = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }.map { r ->
         val o = r.optJSONArray("o")
         MkRow(
-            r.getString("k"), r.getString("t"), r.optString("l"), r.optString("s").ifEmpty { null }, if (r.isNull("v")) null else r.get("v"),
+            r.getString("k"), r.getString("t"), r.optString("l"), if (r.isNull("s")) null else r.optString("s").ifEmpty { null }, if (r.isNull("v")) null else r.get("v"),
             r.optDouble("min", 0.0).toFloat(), r.optDouble("max", 1.0).toFloat(), r.optDouble("step", 1.0).toFloat(), r.optString("u"),
-            (0 until (o?.length() ?: 0)).map { o!!.getJSONArray(it) }.map { it.getString(0) to it.getString(1) }, r.optBoolean("none"), r.optBoolean("many"), r.optBoolean("own"),
+            (0 until (o?.length() ?: 0)).map { o!!.getJSONArray(it) }.map { it.getString(0) to it.getString(1) }, r.optBoolean("none"), r.optBoolean("many"), r.optBoolean("own"), if (r.isNull("ask")) null else r.optString("ask").ifEmpty { null },
         )
     }
     private fun parse(o: JSONObject): MkState {
         val l = o.getJSONArray("layers")
         val s = o.optJSONObject("sel")
         return MkState(
-            o.getString("id"), o.optString("name"), o.optString("state") == "aod", o.optBoolean("undo"), o.optBoolean("redo"),
+            o.getString("id"), o.optString("name"), o.optBoolean("edited"), o.optString("state") == "aod", o.optBoolean("undo"), o.optBoolean("redo"),
             (0 until l.length()).map { l.getJSONObject(it) }.map { MkLayer(it.getString("id"), it.optString("name"), it.optString("icon"), it.optBoolean("hidden"), it.optBoolean("linked"), it.optBoolean("changed"), it.optString("sub").ifEmpty { null }, it.optBoolean("group"), it.optBoolean("inside")) },
             rows(o.optJSONArray("face")), rows(o.optJSONArray("night")), o.optBoolean("own", true), o.optJSONObject("bond")?.let { rows(JSONArray().put(it)).first() },
             s?.let { e ->
                 val g = e.getJSONArray("groups")
                 MkSel(
-                    e.getString("id"), e.optString("type"), e.optString("name"), e.optString("icon"), e.optBoolean("linked"), e.optBoolean("changed"), e.optBoolean("lock"), e.optBoolean("only"),
+                    e.getString("id"), e.optString("type"), e.optString("name"), e.optString("icon"), e.optBoolean("linked"), e.optBoolean("changed"), e.optBoolean("lock"), e.optBoolean("only"), e.optBoolean("turn"), e.optInt("rot"),
                     (0 until g.length()).map { g.getJSONObject(it) }.map { MkGroup(it.getString("name"), rows(it.optJSONArray("rows"))) },
                 )
             },
@@ -247,7 +277,7 @@ class Maker(private val app: Context, private val band: Band) {
         /** What can be added, in groups: the editor's name for it, the label and the icon. */
         val PARTS = listOf(
             "Time" to listOf(Triple("time", "Digital Time", "clock"), Triple("date", "Date", "calendar"), Triple("ampm", "AM / PM", "sun"), Triple("hand:hour", "Hour Hand", "arrow"), Triple("hand:minute", "Minute Hand", "arrow"), Triple("hand:second", "Second Hand", "timer"), Triple("dial", "Dial", "compass"), Triple("dial:hour", "Turning Hours", "compass"), Triple("dial:minute", "Turning Minutes", "compass"), Triple("dial:second", "Turning Seconds", "compass")),
-            "Design" to listOf(Triple("text", "Text", "message"), Triple("shape:rect", "Shape", "diamond"), Triple("icon:heart", "Icon", "star"), Triple("image", "Picture", "camera"), Triple("film", "Animation", "game"), Triple("bg", "Background", "mountain")),
+            "Design" to listOf(Triple("text", "Text", "message"), Triple("shape:rect", "Shape", "diamond"), Triple("icon:heart", "Icon", "star"), Triple("image", "Picture", "camera"), Triple("film", "GIF", "game"), Triple("bg", "Background", "mountain")),
             "Health" to listOf(Triple("value:steps", "Steps", "steps"), Triple("ring:stepsPct", "Step Ring", "target"), Triple("bar:stepsPct", "Step Bar", "steps"), Triple("value:heart", "Heart Rate", "heart"), Triple("value:calories", "Calories", "calories"), Triple("ring:calPct", "Calorie Ring", "calories"), Triple("value:sleep", "Sleep", "sleep"), Triple("value:stress", "Stress", "stress"), Triple("value:spo2", "Blood Oxygen", "spo2"), Triple("ring:standPct", "Standing Ring", "stand")),
             "Weather and Band" to listOf(Triple("weather", "Weather", "partly"), Triple("value:temp", "Temperature", "temp"), Triple("value:battery", "Battery", "battery"), Triple("ring:battery", "Battery Ring", "battery"), Triple("bar:battery", "Battery Bar", "battery_h"), Triple("status", "Status Icon", "bluetooth")),
             "Touch" to listOf(Triple("spot", "Editable Part", "heart"), Triple("tap", "Shortcut Area", "check")),

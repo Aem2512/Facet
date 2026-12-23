@@ -1,9 +1,20 @@
-// The band's body and straps, built from measurements of a real Smart Band 11:
-// 22.5 x 46.6 x 9 mm around a 16.5 x 40.5 mm screen, soft matte sides, a separate back,
-// metal lugs and a woven hook-and-loop strap. Units: u = world size of one screen pixel.
+// The band's body and straps, built from photos and the measurements of a real Smart Band 11:
+// 47.44 x 23.66 x 9.99 mm around a 16.5 x 40.5 mm screen. Glass, metal and back are one round
+// curve; everything on the back sits on its middle line. Units: u = world size of one screen pixel.
 import * as THREE from "three";
 
-export const BEZEL = 30, RIM = 8;                                       // screen edge to glass edge to body edge (px)
+export const PX = 212 / 16.5;                                           // screen pixels in a millimetre
+const RIM = 46, THICK = 9.99 * PX, GLASS_AT = 12, SEAM = 17;             // px: screen edge to body edge; body edge to the glass and to the back plate
+const FRONT = { b: 58, n: 2.7 }, BACK = { b: 44, n: 2.5 };               // how far in the curve reaches, and how square it is
+/** Points of the curve between two insets (px), from the front's or the back's flat part to the side: [z, inset, normal out, normal z]. */
+function round(c, from, to, u, steps = 14) {
+  const a = THICK / 2, at = (i) => Math.acos(Math.min(1, Math.max(0, 1 - i / c.b)) ** (c.n / 2)), t0 = at(from), t1 = at(to), dir = c === BACK ? -1 : 1;
+  return Array.from({ length: steps + 1 }, (_, k) => {
+    const t = t0 + ((t1 - t0) * k) / steps, e = Math.cos(t) ** (2 / c.n), z = Math.sin(t) ** (2 / c.n);
+    let nn = e ** (c.n - 1) / c.b, nz = (z ** (c.n - 1) / a) * dir; const l = Math.hypot(nn, nz) || 1; nn /= l; nz /= l;
+    return [GLASS + (-a + a * z * dir) * u, c.b * (1 - e) * u, nn, nz];
+  });
+}
 
 export function pill(w, h, r) {
   const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
@@ -24,12 +35,20 @@ export function loft(w, h, r, profile, seg = 28) {
     const a = profile[Math.max(0, j - 1)], b = profile[Math.min(m - 1, j + 1)];
     let dn = a[0] - b[0], dz = a[1] - b[1];                            // outward normal of the profile
     const l = Math.hypot(dn, dz) || 1; dn /= l; dz /= l;
+    if (profile[j].length > 2) [, , dn, dz] = profile[j];
     for (const [x, y, nx, ny] of P) { pos.push(x - nx * inset, y - ny * inset, z); nor.push(nx * dn, ny * dn, dz); }
   });
   for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const A = j * n + i, B = j * n + ((i + 1) % n), C = A + n, D = B + n; idx.push(A, C, B, B, C, D); }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
   return g;
+}
+/** Gives a loft the same 0..1 picture coordinates as cap(). */
+function wrap(g, W, H, back) { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[2 * i] = ((back ? -1 : 1) * p.getX(i)) / W + 0.5; uv[2 * i + 1] = p.getY(i) / H + 0.5; } g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return g; }
+/** The screen's own surface: flat, and bending with the glass at its edge. lift: how far above the glass. */
+export function screenGeometry(d, u, lift, from = RIM) {
+  const W = (d.w + 2 * RIM) * u, H = (d.h + 2 * RIM) * u, R = (d.r + RIM) * u, w = d.w * u, h = d.h * u, up = (l) => l.map(([z, i, a, b]) => [z + lift, i, a, b]);
+  return [wrap(loft(W, H, R, up(round(FRONT, FRONT.b, from, u, from < RIM ? 16 : 6)), 40), w, h), cap(W, H, R, FRONT.b * u, GLASS + lift, false, w, h)];
 }
 /** The flat end of a loft, with 0..1 texture coordinates over w x h. */
 export function cap(w, h, r, inset, z, back, W = w, H = h) {
@@ -104,17 +123,26 @@ const RING = ["Made in China", "5.0V⎓500mA Max", "Xiaomi Smart Band 11", "Xiao
 let backTex = null;
 export function backPrint() {
   if (backTex) return backTex;
-  const W = 1024, H = 2092, k = W / 610, [c, g] = canvas(W, H), [b, q] = canvas(W, H);
-  const X = (x) => (x - 545) * k + W / 2, Y = (y) => (y - 745) * k + H / 2;   // positions measured on a photo of the back
+  const W = 1024, mm = W / 23.66, H = Math.round(47.44 * mm), k = W / 610, [c, g] = canvas(W, H), [b, q] = canvas(W, H);
+  const X = (x) => W / 2 + x * mm, Y = (y) => H / 2 + y * mm;           // millimetres from the middle, measured on a photo of the back
   seed = 11;
-  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); q.fillStyle = "#808080"; q.fillRect(0, 0, W, H);
+  q.fillStyle = "#808080"; q.fillRect(0, 0, W, H);
   const im = q.getImageData(0, 0, W, H); for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (rnd() - 0.5) * 34; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; } q.putImageData(im, 0, 0);
   const both = (f) => { g.save(); f(g, true); g.restore(); q.save(); f(q, false); q.restore(); };
   const ink = "#ffffff";
   g.fillStyle = "#8c8c8c"; g.fillRect(0, 0, W, H);                     // the print is lighter than the plate
+  // the two buttons that let go of the strap: only a fine groove around them, following the round end
+  both((t, col) => {
+    for (const s of [-1, 1]) {
+      const y = (v) => Y(s * v), path = () => { t.beginPath(); t.moveTo(X(0), y(19.7)); t.arcTo(X(3.9), y(19.7), X(3.9), y(21), 0.62 * mm); t.arcTo(X(3.9), y(21.1), X(3), y(21.45), 0.45 * mm); t.quadraticCurveTo(X(0), y(22.35), X(-3), y(21.45)); t.arcTo(X(-3.9), y(21.1), X(-3.9), y(20.4), 0.45 * mm); t.arcTo(X(-3.9), y(19.7), X(0), y(19.7), 0.62 * mm); t.closePath(); };
+      path(); t.lineWidth = 0.2 * mm; t.strokeStyle = col ? "#2a2a2a" : "#666666"; t.stroke(); if (!col) continue; path(); t.lineWidth = 0.05 * mm; t.strokeStyle = "#b9b9b9"; t.save(); t.translate(0, 0.13 * mm); t.stroke(); t.restore();
+    }
+    // the hollow with the two charging contacts
+    t.beginPath(); t.roundRect(X(-3.2), Y(14.86 - 1.4), 6.4 * mm, 2.8 * mm, 1.4 * mm); t.fillStyle = col ? "#6f6f6f" : "#6a6a6a"; t.fill(); t.lineWidth = 0.17 * mm; t.strokeStyle = col ? "#303030" : "#181818"; t.stroke();
+  });
   // logo, pressed in: geometric letters drawn as strokes
   both((t, col) => {
-    t.translate(X(545), Y(333)); t.lineWidth = 9.4 * k / 1.68; t.strokeStyle = col ? "#4a4a4a" : "#202020"; t.lineCap = "butt"; t.lineJoin = "round";
+    t.translate(X(0), Y(-15.9)); t.lineWidth = 9.4 * k / 1.68; t.strokeStyle = col ? "#4a4a4a" : "#202020"; t.lineCap = "butt"; t.lineJoin = "round";
     const h = 17 * k, a = 17 * k; let x = -121 * k;
     const p = (f) => { t.beginPath(); f(); t.stroke(); };
     p(() => { t.moveTo(x, -h); t.lineTo(x + 36 * k, h); t.moveTo(x + 36 * k, -h); t.lineTo(x, h); }); x += 47 * k;
@@ -125,7 +153,7 @@ export function backPrint() {
     p(() => { t.moveTo(x, -h); t.lineTo(x, h); });
   });
   // the ring of small print, letter by letter clockwise around the sensor island
-  const rx = 181 * k + 9 * k, half = (269 - 181) * k, straight = 2 * half, arc = Math.PI * rx, total = 2 * straight + 2 * arc, cx = X(554), cy = Y(744);
+  const rx = (14.1 / 2 + 0.36) * mm, half = ((20.9 - 14.1) / 2) * mm, straight = 2 * half, arc = Math.PI * rx, total = 2 * straight + 2 * arc, cx = X(0), cy = Y(0);
   const at = (s) => {                                                    // from the left side's lowest point, going up
     s = ((s % total) + total) % total;
     if (s < straight) return [cx - rx, cy + half - s, -Math.PI / 2];
@@ -142,11 +170,11 @@ export function backPrint() {
   // bin and CE marks, thin outlines
   both((t, col) => {
     t.strokeStyle = col ? "#b4b4b4" : "#909090"; t.lineWidth = 1.5 * k;
-    t.save(); t.translate(X(432), Y(1108)); t.beginPath();
+    t.save(); t.translate(X(-5.3), Y(14)); t.beginPath();
     t.moveTo(-30 * k, -32 * k); t.lineTo(28 * k, -32 * k); t.moveTo(-24 * k, -32 * k); t.lineTo(-18 * k, 34 * k); t.lineTo(17 * k, 34 * k); t.lineTo(23 * k, -32 * k); t.moveTo(-8 * k, -32 * k); t.lineTo(-8 * k, -40 * k); t.lineTo(8 * k, -40 * k); t.lineTo(8 * k, -32 * k);
     t.moveTo(20 * k, 42 * k); t.arc(13 * k, 42 * k, 7 * k, 0, 7); t.moveTo(-46 * k, -48 * k); t.lineTo(46 * k, 52 * k); t.moveTo(46 * k, -48 * k); t.lineTo(-46 * k, 52 * k); t.stroke(); t.restore();
-    for (const [y, e] of [[1086, 1], [1148, 0]]) {                       // C and E, turned as on the band
-      t.save(); t.translate(X(699), Y(y - 26)); t.beginPath();
+    for (const [y, e] of [[11.7, 1], [14.6, 0]]) {                       // C and E, turned as on the band
+      t.save(); t.translate(X(5.6), Y(y)); t.beginPath();
       t.arc(0, 0, 47 * k, 0, Math.PI); t.lineTo(-33 * k, 0); t.arc(0, 0, 33 * k, Math.PI, 0, true); t.closePath();
       if (e) { t.moveTo(-7 * k, 32 * k); t.lineTo(-7 * k, 9 * k); t.lineTo(7 * k, 9 * k); t.lineTo(7 * k, 32 * k); } t.stroke(); t.restore();
     }
@@ -177,50 +205,38 @@ export function chips() {
 /** Body, glass and back for a screen of d pixels. Front glass is at z = GLASS. */
 export const GLASS = 0.055;
 export function buildBody(d, u, M) {
-  const g = new THREE.Group(), w = (d.w + 2 * BEZEL) * u, h = (d.h + 2 * BEZEL) * u, r = (d.r + BEZEL) * u, W = w + 2 * RIM * u, H = h + 2 * RIM * u, R = r + RIM * u;
-  const D = Math.min(0.72, W * 0.4), add = (geo, mat, o) => { const m = new THREE.Mesh(geo, mat); if (o) m.renderOrder = o; g.add(m); return m; };
-  // glass: rounded over its edge; the black area around the screen is its underside
-  add(loft(w, h, r, [...curve(GLASS, 0.075, 0.018, 0.004, false).reverse().reverse(), [0.002, 0], [-0.03, 0.004]]), M.black);
-  add(cap(w, h, r, 0.075, GLASS), M.under);
-  // metal: a fine bright edge beside the glass, a big soft shoulder, slightly bulging sides
-  add(loft(W, H, R, [[-0.02, 0.05], [0.002, 0.047], [0.008, 0.04], [0.004, 0.033]]), M.edge);
-  const side = [...curve(0.004, 0.033, -D * 0.27, 0.002, true, 14), [-D * 0.36, 0], [-D * 0.5, 0.001], ...curve(-D * 0.62, 0.004, -D * 0.8, 0.022, false, 8).map(([z, i]) => [z, i])];
-  add(loft(W, H, R, side), M.body);
-  // back plate: matte plastic with a wide soft edge
-  const inset = 0.15;
-  add(loft(W, H, R, [[-D * 0.79, 0.03], [-D * 0.805, 0.026], ...curve(-D * 0.81, 0.026, -D, inset, true, 14)]), M.back);
-  add(cap(W, H, R, inset, -D, true), M.backFlat);
-  g.userData = { W, H, R, D, w, h };
-  const tall = d.h / d.w > 1.7, k = W / 610, px = (x) => -(x - 545) * k, py = (y) => -(y - 745) * (H / 1240);   // photo pixels to world
-  const back = -D, island = (iw, ih, ir, top, m1, m2, x, y) => {
-    const e = 0.03, a = add(loft(iw, ih, ir, [[0.004, 0], [-top + e, 0], ...curve(-top + e, 0, -top, e, true, 8)]), m1), b = add(cap(iw, ih, ir, e, -top, true), m2);
-    a.position.set(x, y, back); b.position.set(x, y, back); return b;
-  };
+  const g = new THREE.Group(), W = (d.w + 2 * RIM) * u, H = (d.h + 2 * RIM) * u, R = (d.r + RIM) * u, D = THICK * u, mm = PX * u, back = GLASS - D;
+  const add = (geo, mat, o) => { const m = new THREE.Mesh(geo, mat); if (o) m.renderOrder = o; g.add(m); return m; };
+  const ring = (c, from, to, mat, n = 14) => { const l = round(c, from, to, u, n); return add(loft(W, H, R, l, 40), mat); };
+  // glass bending down into the metal, a hairline between them, the round side, a hairline, the back plate
+  ring(FRONT, FRONT.b, GLASS_AT, M.black, 18); add(cap(W, H, R, FRONT.b * u, GLASS), M.under);
+  ring(FRONT, GLASS_AT, GLASS_AT - 0.7, M.groove, 1); ring(FRONT, GLASS_AT - 0.7, 0, M.body, 22);
+  const turned = (l) => l.reverse();
+  add(loft(W, H, R, turned(round(BACK, SEAM - 0.8, 0, u, 18)), 40), M.body); add(loft(W, H, R, turned(round(BACK, SEAM, SEAM - 0.8, u, 1)), 40), M.groove);
+  const plate = loft(W, H, R, turned(round(BACK, BACK.b, SEAM, u, 10)), 40);
+  add(wrap(plate, W, H, true), M.backFlat); add(cap(W, H, R, BACK.b * u, back, true), M.backFlat);
+  g.userData = { W, H, R, D };
+  const tall = d.h / d.w > 1.7, s = tall ? mm : (W / 23.66) * 0.82;       // the island in its real size; a little smaller on wider bodies
   const flat = (w0, h0, r0, x, y, z, m) => { const q = add(cap(w0, h0, r0, 0, 0, true), m); q.position.set(x, y, z); return q; };
-  const s = tall ? 1 : 0.8, iw = 362 * k * s, ih = 538 * (H / 1240) * s, cx = tall ? px(554) : 0, cy = tall ? py(744) : 0;
-  island(iw, ih, Math.min(iw / 2 * 0.97, ih / 2), 0.075, M.back, M.back, cx, cy);
-  const step = 137.5 * k * s;
-  [[-1, 92], [0, 130], [1, 92]].forEach(([i, hh]) => {
-    const q = flat(110 * k * s, hh * k * s, 34 * k * s, cx, cy - i * step, back - 0.0762, M.chips), uv = q.geometry.attributes.uv, y0 = i < 0 ? 160 : i ? 800 : 480, half = hh * 1.22;
+  // the sensor island: a pebble with soft shoulders
+  const iw = 14.1 * s, ih = 20.9 * s, top = 0.8 * s, soft = 1.5 * s, hump = Array.from({ length: 15 }, (_, k) => { const t = (k / 14) * (Math.PI / 2), e = Math.cos(t) ** 0.8, z = Math.sin(t) ** 0.8; let a = e ** 1.5 / soft, b = z ** 1.5 / top; const l = Math.hypot(a, b) || 1; return [-top * z, soft * (1 - e), a / l, -b / l]; });
+  add(loft(iw, ih, iw / 2 - 1e-4, hump, 40), M.back).position.z = back; add(cap(iw, ih, iw / 2 - 1e-4, soft, 0, true), M.back).position.z = back - top;
+  // three windows, evenly spaced on the middle line
+  for (const [i, hh] of [[-1, 3.5], [0, 5], [1, 3.5]]) {
+    const y = -i * 5.34 * s, q = flat(4.18 * s, hh * s, 1.25 * s, 0, y, back - top - 0.0012, M.chips), uv = q.geometry.attributes.uv, y0 = i < 0 ? 160 : i ? 800 : 480, half = hh * 31.5;
     for (let n = 0; n < uv.count; n++) uv.setY(n, 1 - (y0 + (0.5 - uv.getY(n)) * 2 * half) / 960);
-    flat(110 * k * s, hh * k * s, 34 * k * s, cx, cy - i * step, back - 0.0772, M.window).renderOrder = 2;
-  });
-  if (tall) {
-    for (const [y, hh] of [[207, 52], [1281, 50]]) {                      // strap release buttons in their grooves
-      flat(206 * k, (hh + 6) * k, 27 * k, 0, py(y), back - 0.0012, M.groove);
-      island(198 * k, (hh - 2) * k, 24 * k, 0.012, M.back, M.back, 0, py(y));
-    }
-    flat(166 * k, 76 * k, 38 * k, px(555), py(1125), back - 0.0012, M.groove); flat(154 * k, 64 * k, 32 * k, px(555), py(1125), back - 0.002, M.back);
-    for (const x of [506, 599]) flat(46 * k, 46 * k, 23 * k, px(x), py(1125), back - 0.0032, M.contact);
+    flat(4.18 * s, hh * s, 1.25 * s, 0, y, back - top - 0.0024, M.window).renderOrder = 2;
   }
+  const sy = H / 47.44;                                                   // the texture stretches with the body, so the contacts go where it has them
+  for (const x of [-1.8, 1.8]) flat(1.74 * mm, 1.74 * mm, 0.87 * mm, (x * W) / 23.66, -14.86 * sy, back - 0.0016, M.contact);
   return g;
 }
 
 /** Lugs and strap. kind "fabric": metal lugs and the woven loop; "rubber": the band's own silicone strap. */
 export function buildStrap(kind, B, M) {
   const g = new THREE.Group(), { W, H, R, D } = B, add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); g.add(m); return m; };
-  const zc = -D * 0.45, x0 = W * 0.362, drop = R - Math.sqrt(Math.max(0, R * R - x0 * x0)), y0 = H / 2 - drop - 0.05;   // where the sides meet the round end
-  const tip = [H / 2 + 0.22, -D * 1.1];
+  const zc = GLASS - D * 0.5, x0 = W * 0.362, drop = R - Math.sqrt(Math.max(0, R * R - x0 * x0)), y0 = H / 2 - drop - 0.05;   // where the sides meet the round end
+  const tip = [H / 2 + 0.22, GLASS - D * 1.06];
   if (kind === "fabric") {
     for (const dir of [1, -1]) {
       for (const sx of [1, -1]) {                                       // the four horns: thick at the body, thin round tips, curving to the wrist
@@ -234,7 +250,7 @@ export function buildStrap(kind, B, M) {
       }
       const bar = new THREE.CylinderGeometry(0.036, 0.036, 2 * x0, 16); bar.rotateZ(Math.PI / 2); add(bar, M.lug).position.set(0, dir * (tip[0] - 0.02), tip[1]);
       // the metal bridge that clicks into the body
-      const arc = []; for (let i = 0; i <= 24; i++) { const a = -0.62 + 1.24 * (i / 24); arc.push(new THREE.Vector3(R * 0.995 * Math.sin(a), dir * (H / 2 - R + R * 0.995 * Math.cos(a)), zc)); }
+      const arc = []; for (let i = 0; i <= 24; i++) { const a = -0.62 + 1.24 * (i / 24); arc.push(new THREE.Vector3(R * 0.965 * Math.sin(a), dir * (H / 2 - R + R * 0.965 * Math.cos(a)), GLASS - D * 0.74)); }
       add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc), 24, 0.045, 10), M.lug);
     }
     const wide = 2 * x0 - 0.13, thick = 0.1, V = 0.42;

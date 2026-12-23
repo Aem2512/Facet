@@ -310,17 +310,59 @@ public final class MiBand implements Closeable {
         return id.matches("[0-9]{1,31}") ? id : null;
     }
 
-    /** Sends a face, waits until the band has installed it and shows it. */
-    public void install(byte[] file, Progress p) throws IOException {
-        String id = idOf(file);
+    /** The same file under another number; null when the number stands in the face's own code too, which would then look for its files in the wrong place. */
+    static byte[] renumber(byte[] f, String from, String to) {
+        byte[] a = from.getBytes(java.nio.charset.StandardCharsets.US_ASCII), b = to.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        if (a.length != b.length) return null;
+        for (int i = 0x28 + a.length; i <= f.length - a.length; i++) { int k = 0; while (k < a.length && f[i + k] == a[k]) k++; if (k == a.length) return null; }
+        byte[] o = f.clone();
+        System.arraycopy(b, 0, o, 0x28, b.length);
+        return o;
+    }
+    /** A number for the next version of a face: its own if that one is free, or one close to it. */
+    private static String fresh(String id, List<Face> l) {
+        for (int n = 0; n < 1000; n++) {
+            String t = n == 0 ? id : id.substring(0, id.length() - 3) + String.format(java.util.Locale.ROOT, "%03d", (Integer.parseInt(id.substring(id.length() - 3)) + n * 7) % 1000);
+            boolean free = true;
+            for (Face f : l) free &= !f.id.equals(t);
+            if (free) return t;
+        }
+        return id;
+    }
+
+    /**
+     * Sends a face, waits until the band has installed it and shows it. A band goes on showing the
+     * version it has when a new one comes with the same number. So a new version gets another number,
+     * and the old one is removed once the new one is there.
+     * before: the number an earlier version got, or null. Returns the number this one has now.
+     */
+    public String install(byte[] file, String before, Progress p) throws IOException {
+        String own = idOf(file), id = own;
         if (id == null) throw new Trouble(Why.NOT_A_FACE, "not a face");
         long version = le16(file, 4) | (long) le16(file, 6) << 16;
         List<Face> l = faces();
+        Face old = null;
+        if (l != null) for (Face f : l) if (f.id.equals(before) || old == null && f.id.equals(own)) old = f;
         boolean there = false;
-        // the band only takes a face over one with the same number if this one says it's newer
-        if (l != null) for (Face f : l) if (f.id.equals(id)) { there = true; version = Math.max(version, f.version + 1); }
-        log.line("face " + id + ", " + file.length + " bytes, " + (there ? "replaces one" : "new"));
-        int slice = prepare(id, file.length, version, there);
+        if (old != null) {
+            String next = own.length() > 6 ? fresh(own, l) : own;
+            byte[] moved = next.equals(own) ? file : renumber(file, own, next);
+            if (moved != null && !next.equals(old.id)) { file = moved; id = next; } else {
+                // its number has to stay: the old one goes first
+                if (clear(l, old.id)) l = faces();
+                if (l != null) for (Face f : l) if (f.id.equals(id)) { there = true; version = Math.max(version, f.version + 1); }
+                old = null;
+            }
+        }
+        log.line("face " + own + (id.equals(own) ? "" : " as " + id) + ", " + file.length + " bytes, " + (old != null ? "takes the place of " + old.id : there ? "replaces one" : "new"));
+        int slice;
+        try { slice = prepare(id, file.length, version, there); } catch (Trouble e) {
+            if (old == null || e.why != Why.FULL && e.why != Why.TOO_MANY) throw e;
+            log.line("no room for both");                            // then the old one has to go first after all
+            clear(l, old.id);
+            old = null;
+            slice = prepare(id, file.length, version, there);
+        }
 
         byte[] md5 = Keys.hash("MD5", file);
         ask(22, 0, new Wire().sub(1, new Wire().num(1, 16).bytes(2, md5).num(3, file.length)));
@@ -366,8 +408,28 @@ public final class MiBand implements Closeable {
             if (l != null) for (Face f : l) ok |= f.id.equals(id);
             if (!ok) throw new Trouble(Why.BROKEN, "the band didn't keep it");
         }
+        if (there) away(l, id);                                      // makes it load the face again
         if (!use(id)) log.line("not shown by itself");
+        if (old != null) { boolean gone = remove(old.id); if (!gone) { waitFor(() -> false, patience / 4); gone = remove(old.id); } log.line(gone ? "the old one is gone" : "the old one stays"); }
         p.at(100);
+        return id;
+    }
+
+    /** Shows another face, since the one in use can't be removed. */
+    private boolean away(List<Face> l, String id) throws IOException {
+        Face other = null;
+        for (Face f : l) if (!f.id.equals(id) && (other == null || other.removable && !f.removable)) other = f;
+        return other != null && use(other.id);
+    }
+    /** Takes the face with this number off the band; false when it isn't there. */
+    private boolean clear(List<Face> l, String id) throws IOException {
+        Face old = null;
+        if (l != null) for (Face f : l) if (f.id.equals(id)) old = f;
+        if (old == null) return false;
+        if (old.current && !away(l, id)) log.line("no other face to show meanwhile");
+        for (int i = 0; i < 2; i++) { if (remove(id)) { log.line("the old one is gone"); return true; } waitFor(() -> false, patience / 4); }
+        log.line("the old one stays");
+        return true;
     }
 
     private int prepare(String id, int size, long version, boolean there) throws IOException {

@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>model</title><style>body{margin:0;background:#202226}#c{position:fixed;left:-2000px;width:420px;height:800px}#o{display:block;width:100vw}</style>
+<canvas id="c"></canvas><canvas id="o"></canvas><script type="importmap">{"imports":{"three":"/vendor/three.module.min.js"}}</script><script src="/vendor/wasmoon.js"></script>
+<script type="module">
+// the 3D band from many sides at once: ?a=rx,ry;rx,ry… &z=zoom &strap= &body=
+import * as THREE from "three"; import { Stage } from "/js/scene.js"; import { Sim } from "/js/sim.js";
+const q = new URLSearchParams(location.search), c = document.getElementById("c"), o = document.getElementById("o"), st = (window.st = new Stage(c)), sim = new Sim(() => {});
+const go = await sim.open(await (await fetch("/faces/" + (q.get("f") || "ZoomVakit_Clock_Istanbul_2026-12_to_2033-12.bin"))).arrayBuffer(), "x"); go(); sim.frame(performance.now());
+const t = new THREE.CanvasTexture(sim.canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; st.device(sim.face.device, t); st.finish(q.get("body") || "black", q.get("strap") || "loop"); st.renderer.setPixelRatio(2); st.resize(true); st.layout("home", { t: 40, b: 40 }, true); c.style.maskImage = c.style.webkitMaskImage = "none"; st.on.jump(1);
+const A = (q.get("a") || "0,0;0.25,0.6;0,1.45;0,3.14;0.3,2.5;1.1,0;-0.5,3.6;0,-0.9").split(";").map((s) => s.split(",").map(Number)); o.width = 420 * A.length * (A.length > 4 ? 0.5 : 1) * 2; const n = A.length > 4 ? A.length / 2 : A.length; o.width = n * 840; o.height = Math.ceil(A.length / n) * 1600; const g = o.getContext("2d");
+let T = performance.now(); A.forEach(([x, y], i) => { st.rx.jump(x); st.ry.jump(y); st.zoom.jump(+q.get("z") || 1); if (q.get("y")) st.py.jump(+q.get("y")); st.dirty = true; st.frame((T += 1000)); st.dirty = true; st.frame((T += 1000)); g.drawImage(c, (i % n) * 840, Math.floor(i / n) * 1600, 840, 1600); }); document.title = "done";
+</script>

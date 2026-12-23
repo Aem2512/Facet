@@ -88,7 +88,6 @@ import io.github.tianli0.coui17.patterns.FormDialog
 import io.github.tianli0.coui17.patterns.GroupCard
 import io.github.tianli0.coui17.patterns.Page
 import io.github.tianli0.coui17.patterns.PageDefaults
-import io.github.tianli0.coui17.patterns.PanelSheet
 import io.github.tianli0.coui17.patterns.SectionHeader
 import io.github.tianli0.coui17.patterns.SmallButton
 import io.github.tianli0.coui17.patterns.TextInput
@@ -286,7 +285,7 @@ fun InstallSheet(my: MyBand, setUp: () -> Unit) {
     DisposableEffect(now != null) { view.keepScreenOn = now != null; onDispose { view.keepScreenOn = false } }
     val pic = remember(j.face?.id) { j.face?.let { f -> try { BitmapFactory.decodeFile(Library.preview(ctx, f.id).path)?.asImageBitmap() } catch (_: Exception) { null } } }
     Solid {
-        PanelSheet(show = now != null, title = if (j.face != null) "Install on Band" else "My Band", onDismissRequest = { my.cancel() }) {
+        GreySheet(show = now != null, title = if (j.face != null) "Install on Band" else "My Band", onDismissRequest = { my.cancel() }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (j.face != null) Box(Modifier.height(210.dp).aspectRatio(212f / 520f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(50)).background(Color.Black)) { if (pic != null) Image(pic, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
                 AnimatedContent(j, contentKey = { it::class to (it as? Job.Working)?.step }, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) }, label = "job") { s ->

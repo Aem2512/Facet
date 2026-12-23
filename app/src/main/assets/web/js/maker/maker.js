@@ -3,14 +3,18 @@
 import { KIND, parseFace, deviceFor } from "../face.js";
 import { NativeScreen } from "../native.js";
 import { Fonts, canvas, crop, inked, rgb } from "./raster.js";
-import { TYPES, SRC, OPEN, settings, setIcons, icons, make, title, iconOf, onAod, canHollow } from "./parts.js";
+import { TYPES, SRC, OPEN, settings, setIcons, icons, make, modern, changed, title, iconOf, onAod, canHollow } from "./parts.js";
 import { packFace } from "./pack.js";
-import { lighten } from "./light.js";
+import { lighten, indexed } from "./light.js";
 import { TEMPLATES } from "./templates.js";
 
 export const BANDS = { band11: ["Band 11 / 10", 212, 520], band9: ["Band 9 / 8", 192, 490], pro: ["Band Pro", 336, 480] };
 const SCALE = { ring: ["size", "thick"], bar: ["w", "h"], shape: ["w", "h", "corner"], image: ["w", "h", "corner"], film: ["w", "h"], tap: ["w", "h"], hand: ["len", "tail", "wid", "hub"], dial: ["dia", "size", "l1", "w1", "l2", "w2", "numIn"], spot: ["size", "thick"] };
 const copy = (x) => JSON.parse(JSON.stringify(x));
+const NEVER = ["bg", "spot", "tap"];                                     // can't be on the always-on screen
+const edited = (e) => Object.keys(e.set || {}).length > 0;
+/** "l", "r", "u", "d" or "3,-1": how far to move. */
+const steps = (a) => ({ l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] })[a] || String(a || "").split(",").map((v) => Math.round(+v) || 0).concat(0, 0).slice(0, 2);
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 /** Parts with canvases, as a face the band's renderer (native.js) can draw at once. */
@@ -59,16 +63,18 @@ export class Maker {
     return { v: 1, id: uid() + uid(), face: "16764" + String(Math.floor(Math.random() * 1e5)).padStart(5, "0"), name: "My Face", dev: BANDS[dev] ? dev : "band11", wake: [], aod: { own: true, follow: true, look: "hollow", line: 2, color: null, els: [], gone: [] } };
   }
   setFonts(l) { this.ownFonts = l; this.fonts.own(l); this.refresh(); }
-  async open(json) {
+  /** draft: the design comes with changes that weren't saved yet. */
+  async open(json, draft) {
     await this.boot;
     const P = typeof json === "string" ? JSON.parse(json) : json, B = Maker.blank();
     this.P = { ...B, ...P, aod: { ...B.aod, ...P.aod } };
+    for (const e of this.P.wake) modern(e); for (const e of this.P.aod.els) if (e.link) modern(e.set, this.P.wake.find((w) => w.id === e.link)); else modern(e);
     for (const l of [this.P.wake, this.P.aod.els]) for (const e of l) if (TYPES[e.type]) for (const k in TYPES[e.type].d) if (e[k] === undefined) e[k] = copy(TYPES[e.type].d[k]);
     this.P.wake = this.P.wake.filter((e) => TYPES[e.type]);
     this.hist = []; this.next = []; this.sel = null; this.gid = null; this.state = "wake"; this.zoom = 1; this.pan = [0, 0]; this.cache.clear(); this.active = true; this.el.classList.add("on");
-    this.sync(); await this.need(); this.refresh(); this.tell(true);
+    this.sync(); this.clean = draft ? null : JSON.stringify(this.P); this.edited = !!draft; await this.need(); this.refresh(); this.tell(true);
   }
-  close() { if (!this.P) return; this.save(true); this.active = false; this.el.classList.remove("on"); this.P = null; this.cache.clear(); }
+  close() { if (!this.P) return; clearTimeout(this.saver); clearTimeout(this.teller); this.active = false; this.el.classList.remove("on"); this.P = null; this.cache.clear(); }
 
   /** Keeps the always-on screen in step: new parts of the wake screen appear there too. */
   sync() {
@@ -77,25 +83,39 @@ export class Maker {
     if (!aod.follow) return;
     wake.forEach((w, i) => {
       if (have.has(w.id) || aod.gone.includes(w.id) || !onAod(w)) return;
-      let at = 0; for (let k = i - 1; k >= 0; k--) { const j = aod.els.findIndex((e) => e.link === wake[k].id); if (j >= 0) { at = j + 1; break; } }
-      aod.els.splice(at, 0, { id: uid(), link: w.id, set: {} });
+      this.link(i);
     });
   }
+  /** Puts wake part number i on the always-on screen, above what it is above on wake. */
+  link(i) {
+    const { wake, aod } = this.P; let at = 0; for (let k = i - 1; k >= 0; k--) { const j = aod.els.findIndex((e) => e.link === wake[k].id); if (j >= 0) { at = j + 1; break; } }
+    const e = { id: uid(), link: wake[i].id, set: {} }; aod.els.splice(at, 0, e); aod.gone = aod.gone.filter((k) => k !== e.link); return e;
+  }
+  /** Whether wake parts show on the always-on screen too. A copy with changes of its own is only hidden, so they aren't lost. */
+  onNight(ids, on) {
+    const { wake, aod } = this.P;
+    for (const id of ids) {
+      const i = wake.findIndex((w) => w.id === id), e = aod.els.find((k) => k.link === id); if (i < 0 || NEVER.includes(wake[i].type)) continue;
+      if (on) { if (e) e.hidden = false; else this.link(i); } else if (e && edited(e)) e.hidden = true; else { if (e) aod.els.splice(aod.els.indexOf(e), 1); if (!aod.gone.includes(id)) aod.gone.push(id); }
+    }
+  }
+  /** The parts of a selection in wake, with their always-on copies: [part, copy]. */
+  pairs(e) { return (e.type === "group" ? e.els : [e]).filter((w) => !NEVER.includes(w.type)).map((w) => [w, this.P.aod.els.find((k) => k.link === w.id)]); }
   /** How a wake part looks on the always-on screen before any changes of its own. */
   base4(w) {
-    const { look, line: ln, color } = this.P.aod, o = { fx: "none" };
-    if (w.type === "shape" && w.look === "fill" && !w.c2 && /^#0{3,6}$/.test(w.c1)) return o;                  // hides what is behind it: stays as it is
+    const { line: ln, color } = this.P.aod, look = w.nl && w.nl !== "auto" ? w.nl : this.P.aod.look, o = { fx: "none" };
+    if (w.type === "shape" && w.look === "fill" && !w.grad && /^#0{3,6}$/.test(w.c1)) return o;                  // hides what is behind it: stays as it is
     const texty = ["time", "date", "ampm", "text", "value"].includes(w.type);
     // thin strokes have no inside: small texts stay filled, but quieter
     if (look === "hollow" && texty && w.size < 28) { o.look = "fill"; o.glow = 0; o.op = Math.round((w.op ?? 100) * 0.62); } else if (look === "hollow" && canHollow(w.type)) { o.look = "hollow"; o.inside = 0; o.glow = 0; o.lineC = null; const s = texty ? w.size : 99; o.line = Math.max(0.8, Math.min(ln, Math.round((s / 26) * 10) / 10)); if (w.type === "ring" || w.type === "bar") o.track = 0; }
     if (look === "dim") { o.op = Math.round((w.op ?? 100) * 0.55); o.glow = 0; }
-    if (color) { o.c1 = color; o.c2 = null; if ("cm" in w) o.cm = null; if ("unitC" in w) o.unitC = null; if (w.type === "weather") o.tint = true; }
+    if (color) { o.c1 = color; o.grad = null; if ("cm" in w) o.cm = null; if ("unitC" in w) o.unitC = null; if (w.type === "weather") o.tint = true; }
     return o;
   }
   /** The elements of a screen as they are drawn. */
   all(state = this.state) {
     if (state === "wake") return this.P.wake;
-    return this.P.aod.els.map((e) => { if (!e.link) return e; const w = this.P.wake.find((k) => k.id === e.link); return w && { ...w, ...this.base4(w), ...e.set, id: e.id, link: w.id, hidden: !!e.hidden, lock: !!e.lock, set: e.set }; }).filter(Boolean);
+    return this.P.aod.els.map((e) => { if (!e.link) return e; const w = this.P.wake.find((k) => k.id === e.link); return w && { ...w, ...this.base4(w), ...e.set, name: w.name, g: w.g, id: e.id, link: w.id, hidden: !!e.hidden, lock: !!e.lock, set: e.set }; }).filter(Boolean);
   }
   find(id = this.sel) { return String(id).startsWith("g:") ? this.group(id) : this.all().find((e) => e.id === id) || null; }
 
@@ -110,6 +130,7 @@ export class Maker {
     const els = this.groups().get(id); if (!els) return null;
     const b = this.cur && this.cur.boxes.get(id); return { id, type: "group", x: b ? b.cx : this.W / 2, y: b ? b.cy : this.H / 2, lock: els.some((e) => e.lock), hidden: els.every((e) => e.hidden), els };
   }
+  groupName(id) { const n = (this.P.gn || {})[String(id).slice(2)], l = this.groups().get(id); return n || `Group of ${l ? l.length : 0}`; }
   groupOf(id) { const e = this.all().find((k) => k.id === id); return e && e.g && this.groups().has("g:" + e.g) ? "g:" + e.g : null; }
   /** Puts exactly these parts into a group; fewer than two end it. Returns its id. */
   bundle(ids, id) {
@@ -121,7 +142,7 @@ export class Maker {
 
   // ------------------------------------------------------------------ pictures, fonts
   env(aod, q) {
-    return { W: this.W, H: this.H, aod, q, fonts: this.fonts, asset: (i) => { const a = i && this.assets.get(i); return a && a.c ? a.c : null; }, sample: (s) => { const v = this.sim.source(s); return v === undefined ? 0 : v; } };
+    return { W: this.W, H: this.H, aod, q, full: !!this.full, fonts: this.fonts, asset: (i) => { const a = i && this.assets.get(i); return a && a.c ? a.c : null; }, sample: (s) => { const v = this.sim.source(s); return v === undefined ? 0 : v; } };
   }
   loadAsset(i) {
     if (!i) return Promise.resolve();
@@ -161,7 +182,7 @@ export class Maker {
 
   // ------------------------------------------------------------------ drawing
   draw1(e, aod, q) {
-    const { x, y, id, name, hidden, lock, link, set, g, ...look } = e, val = e.type === "value" ? String(this.sim.source((SRC[e.src] || SRC.steps).src)).length : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
+    const { x, y, id, name, hidden, lock, link, set, g, nl, ...look } = e, now = SRC[e.src] ? this.sim.source(SRC[e.src].src) : 0, val = e.type === "value" ? String(now).length : e.type === "ring" && e.look !== "fill" ? (this.full ? "all" : now) : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
     let c = this.cache.get(k);
     if (!c || c.key !== key) {
       let r = null, bad = null; try { r = TYPES[e.type].make(e, this.env(aod, q)); } catch (x) { console.error(x); bad = x; }
@@ -268,7 +289,7 @@ export class Maker {
       }
       const dx = f.x - this.start[0], dy = f.y - this.start[1];
       if (!this.moved && Math.hypot(dx, dy) < 7) return;
-      if (!this.moved) { this.moved = true; if (this.mode === "tap") { const hit = this.reach(this.start); if (hit && !this.find(hit).lock && this.zoom === 1) { this.pick(hit); this.mode = "move"; this.from = { e: copy(this.find()), b: boxOf(hit) }; } else { this.mode = "pan"; this.from = { pan: [...this.pan] }; } } if (["move", "size", "turn"].includes(this.mode)) this.commit(this.mode + this.sel); }
+      if (!this.moved) { this.moved = true; if (this.mode === "tap") { this.mode = "pan"; this.from = { pan: [...this.pan] }; } if (["move", "size", "turn"].includes(this.mode)) this.commit(this.mode + this.sel); }
       if (this.mode === "pan") { if (this.zoom > 1) { this.pan = [this.from.pan[0] + dx, this.from.pan[1] + dy]; this.dirty = true; } return; }
       const { e, b } = this.from;
       if (this.mode === "move") this.move(e, dx / v.k, dy / v.k);
@@ -279,7 +300,7 @@ export class Maker {
       if (!this.fingers.delete(ev.pointerId) || !this.P) return;
       if (this.fingers.size) { this.mode = "none"; return; }
       this.guides = [];
-      if (!this.moved && ["tap", "move", "size", "turn"].includes(this.mode)) { const h = this.reach(this.start, this.sel); if (h && h === this.sel) this.post({ type: "mkfocus" }); this.pick(h); } else this.refresh();
+      if (!this.moved && ["tap", "pan", "move", "size", "turn"].includes(this.mode)) { const h = this.reach(this.start, this.sel); if (h && h === this.sel) this.post({ type: "mkfocus" }); this.pick(h); } else this.refresh();
       this.mode = "none"; this.tell(true); this.save();
     };
     c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
@@ -323,6 +344,7 @@ export class Maker {
 
   // ------------------------------------------------------------------ changes
   commit(tag) {
+    this.edited = true;
     const now = performance.now(); if (tag && tag === this.tag && now - this.tagAt < 900) { this.tagAt = now; return; }
     this.hist.push(JSON.stringify([this.P, this.state, this.sel])); if (this.hist.length > 100) this.hist.shift();
     this.next = []; this.tag = tag; this.tagAt = now;
@@ -348,15 +370,18 @@ export class Maker {
     if (k.startsWith("face.")) return this.setFace(k.slice(5), v);
     // the list of parts that belong together, while it is open
     if (k === "@group") { this.commit("group"); const f = this.find(), was = f && f.type === "group" ? f.id : f && this.groupOf(f.id); this.gid = this.bundle([].concat(v || []), this.gid || was); if (f && f.type === "group" && !this.groups().has(f.id)) this.sel = null; this.refresh(); this.tell(true); this.save(); return; }
-    const e = this.find(); if (!e || e.type === "group") return;
+    const e = this.find(); if (!e) return;
+    if (k === "name") { this.commit("name" + e.id); const t = String(v || "").trim().slice(0, 40); if (e.type === "group") { this.P.gn = this.P.gn || {}; if (t) this.P.gn[e.id.slice(2)] = t; else delete this.P.gn[e.id.slice(2)]; } else { const r = e.link ? this.P.wake.find((w) => w.id === e.link) : (this.state === "wake" ? this.P.wake : this.P.aod.els).find((w) => w.id === e.id); if (t) r.name = t; else delete r.name; } this.tell(true); this.save(); return; }
+    if (k === "night.on") { this.commit(); this.onNight(this.pairs(e).map(([w]) => w.id), v); this.tell(true); this.save(); return; }
+    if (k === "night.look") { this.commit(); for (const [w] of this.pairs(e)) this.P.wake.find((x) => x.id === w.id).nl = v; this.tell(true); this.save(); return; }
+    if (e.type === "group") return;
     if (k === "assets" && !arguments[2]) { this.spread([].concat(v || [])).then((r) => { if (r.ms) this.set("ms", r.ms); this.set("assets", r.assets, true); }).catch((x) => this.post({ type: "mkerror", msg: x.message })); return; }
     this.commit(k + e.id);
-    const o = {}; if (k === "curve") o.bend = v ? Math.round(50000 / v) / 10 : 0; else o[k] = v;
-    if (e.type === "ring" && k === "gdir" && !e.c2) o.c2 = e.c1;
+    const o = changed(e, k, v);
     if (k === "asset" || k === "assets") { const l = [].concat(v || []); Promise.all(l.map((i) => this.loadAsset(i))).then(() => { const a = this.assets.get(l[0]); if (a && a.c && ["image", "film"].includes(e.type)) { const r = a.c.width / a.c.height, w = Math.min(this.W, Math.max(e.w, e.h) * Math.min(1, r)); this.put(e.id, { w: Math.round(w), h: Math.round(w / r) }); } this.refresh(); this.tell(true); this.save(); }); }
-    if (k === "kind" && v === "image" && e.type === "bg") o.kind = v;
+    if (k === "kind" && v === "gradient" && e.type === "bg" && !e.grad) o.grad = copy(TYPES.bg.d.grad);
     if (k === "font") this.fonts.load(v).then(() => { this.refresh(); this.tell(true); }).catch((x) => this.post({ type: "mkerror", msg: x.message }));
-    this.put(e.id, o, typeof v === "number"); if (typeof v !== "number") this.tell(true); this.save();
+    const live = typeof v === "number" || k === "grad"; this.put(e.id, o, live); if (!live) this.tell(true); this.save();
   }
   setFace(k, v) {
     this.commit("face" + k); const P = this.P;
@@ -389,15 +414,16 @@ export class Maker {
     e.y = Math.round(e.y + best);
   }
   act(name, arg) {
-    const P = this.P; if (!P) return; let arg2 = null; if (name === "nudge") { arg2 = arg; arg = null; } if (name === "undo") return this.undo(); if (name === "redo") return this.redo();
+    const P = this.P; if (!P) return; let arg2 = null; if (name === "nudge" || name === "by" || name === "turn") { arg2 = arg; arg = null; } if (name === "undo") return this.undo(); if (name === "redo") return this.redo();
     if (name === "select") return this.pick(arg || null);
     if (name === "grouped") { const g = this.gid; this.gid = null; if (g && this.groups().has(g)) this.pick(g); return; }
     const team = name !== "copyWake" && this.group(arg || this.sel || ""); if (team) return this.actAll(name, team, arg2);
+    if (name === "nightCopy") { const f = this.find(); if (!f) return; this.commit(); const p = this.pairs(f); this.onNight(p.map(([w]) => w.id), true); for (const [w] of p) this.P.aod.els.find((k) => k.link === w.id).set = {}; this.tell(true); this.save(); return; }
     const l = this.state === "wake" ? P.wake : P.aod.els, id = arg || this.sel, i = l.findIndex((e) => e.id === id), e = l[i], eff = this.find(id);
     if (name === "eye") {
-      this.commit(); if (this.state === "aod" && !e) { P.aod.gone = P.aod.gone.filter((k) => k !== id); P.aod.els.push({ id: uid(), link: id, set: {} }); const order = P.wake.map((w) => w.id); P.aod.els.sort((a, b) => (a.link && b.link ? order.indexOf(a.link) - order.indexOf(b.link) : 0)); } else if (e && e.link) { l.splice(i, 1); P.aod.gone.push(e.link); if (this.sel === e.id) this.sel = null; } else if (e) e.hidden = !e.hidden;
+      this.commit(); if (this.state === "aod" && !e) { P.aod.gone = P.aod.gone.filter((k) => k !== id); P.aod.els.push({ id: uid(), link: id, set: {} }); const order = P.wake.map((w) => w.id); P.aod.els.sort((a, b) => (a.link && b.link ? order.indexOf(a.link) - order.indexOf(b.link) : 0)); } else if (e && e.link) { if (e.hidden) e.hidden = false; else { this.onNight([e.link], false); if (this.sel === e.id) this.sel = null; } } else if (e) e.hidden = !e.hidden;
     } else if (name === "copyWake") { this.commit(); P.aod.els = P.aod.els.filter((k) => !k.link); P.aod.gone = []; P.aod.look = arg || "hollow"; P.aod.follow = true; P.aod.own = true; this.sel = null; } else if (!e) return;
-    else if (name === "del") { this.commit(); l.splice(i, 1); if (e.link) P.aod.gone.push(e.link); this.sel = null; } else if (name === "dup") { this.commit(); const n = { ...copy(eff), id: uid(), x: eff.x + 8, y: eff.y + 8 }; delete n.link; delete n.set; l.splice(i + 1, 0, n); this.sel = n.id; } else if (name === "up" || name === "down") { const j = i + (name === "up" ? 1 : -1); if (j < 0 || j >= l.length || l[j].type === "bg" || e.type === "bg") return; this.commit(); [l[i], l[j]] = [l[j], l[i]]; } else if (name === "lock") { this.commit(); e.lock = !e.lock; } else if (name === "nudge") { this.commit("nudge" + e.id); const d = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[arg2] || [0, 0]; this.put(id, { x: Math.round(eff.x) + d[0], y: Math.round(eff.y) + d[1] }); } else if (name === "relink") { this.commit(); e.set = {}; } else if (name === "unlink") { this.commit(); const n = { ...copy(eff), id: e.id }; delete n.link; delete n.set; l[i] = n; P.aod.gone.push(e.link); } else if (name === "toWake") { this.commit(); const n = { ...copy(eff), id: uid() }; delete n.link; delete n.set; P.wake.push(n); P.aod.gone.push(n.id); } else if (name === "centerX") { this.commit(); const b = this.cur.boxes.get(id); this.put(id, { x: Math.round(eff.x + this.W / 2 - (b.x + b.w / 2)) }); } else if (name === "centerY") { this.commit(); const b = this.cur.boxes.get(id); this.put(id, { y: Math.round(eff.y + this.H / 2 - (b.y + b.h / 2)) }); } else if (name === "edgeTop" || name === "edgeBottom") {
+    else if (name === "del") { this.commit(); l.splice(i, 1); if (e.link) P.aod.gone.push(e.link); this.sel = null; } else if (name === "dup") { this.commit(); const n = { ...copy(eff), id: uid(), x: eff.x + 8, y: eff.y + 8 }; delete n.link; delete n.set; l.splice(i + 1, 0, n); this.sel = n.id; } else if (name === "up" || name === "down") { const j = i + (name === "up" ? 1 : -1); if (j < 0 || j >= l.length || l[j].type === "bg" || e.type === "bg") return; this.commit(); [l[i], l[j]] = [l[j], l[i]]; } else if (name === "lock") { this.commit(); e.lock = !e.lock; } else if (name === "nudge" || name === "by") { if (e.lock) return; this.commit("nudge" + e.id); const d = steps(arg2); this.put(id, { x: Math.round(eff.x) + d[0], y: Math.round(eff.y) + d[1] }, true); this.save(); return; } else if (name === "turn") { if (e.lock || !this.turns(eff)) return; this.commit("turn" + e.id); const a = (eff.rot || 0) + (+arg2 || 0); this.put(id, { rot: ((((a + 180) % 360) + 360) % 360) - 180 }, true); this.save(); return; } else if (name === "relink") { this.commit(); e.set = {}; } else if (name === "unlink") { this.commit(); const n = { ...copy(eff), id: e.id }; delete n.link; delete n.set; l[i] = n; P.aod.gone.push(e.link); } else if (name === "toWake") { this.commit(); const n = { ...copy(eff), id: uid() }; delete n.link; delete n.set; P.wake.push(n); P.aod.gone.push(n.id); } else if (name === "centerX") { this.commit(); const b = this.cur.boxes.get(id); this.put(id, { x: Math.round(eff.x + this.W / 2 - (b.x + b.w / 2)) }); } else if (name === "centerY") { this.commit(); const b = this.cur.boxes.get(id); this.put(id, { y: Math.round(eff.y + this.H / 2 - (b.y + b.h / 2)) }); } else if (name === "edgeTop" || name === "edgeBottom") {
       // on the screen's own circle, with the same small gap to the edge all along
       this.commit(); const R = this.P.dev === "pro" ? 150 : this.W / 2, g = document.createElement("canvas").getContext("2d"); g.font = this.fonts.css(eff); const m = g.measureText("0"), r = Math.round((R - 9 - (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2) * 10) / 10, top = name === "edgeTop"; this.put(id, { bend: top ? r : -r, rot: 0, x: Math.round(this.W / 2), y: Math.round(top ? R - r : this.H - R + r) });
     } else return;
@@ -407,14 +433,14 @@ export class Maker {
   /** The same for a whole group. */
   actAll(name, t, arg) {
     const P = this.P, l = this.state === "wake" ? P.wake : P.aod.els, ids = new Set(t.els.map((e) => e.id)), b = this.cur.boxes.get(t.id), mine = (e) => ids.has(e.id);
-    if (name === "nudge") { this.commit("nudge" + t.id); const d = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[arg] || [0, 0]; this.put(t.id, { x: Math.round(t.x) + d[0], y: Math.round(t.y) + d[1] }); this.save(); return; }
+    if (name === "nudge" || name === "by") { if (t.lock) return; this.commit("nudge" + t.id); const d = steps(arg); this.put(t.id, { x: Math.round(t.x) + d[0], y: Math.round(t.y) + d[1] }); this.save(); return; }
     this.commit();
     if (name === "ungroup") { const first = t.els[t.els.length - 1].id; this.bundle([], t.id); this.sel = first; } else if (name === "centerX") { if (b) this.put(t.id, { x: Math.round(t.x) + Math.round(this.W / 2 - b.cx) }); } else if (name === "centerY") { if (b) this.put(t.id, { y: Math.round(t.y) + Math.round(this.H / 2 - b.cy) }); } else if (name === "lock") for (const e of l) { if (mine(e)) e.lock = !t.lock; } else if (name === "eye") {
-      for (const e of [...l]) if (mine(e)) { if (e.link) { l.splice(l.indexOf(e), 1); P.aod.gone.push(e.link); } else e.hidden = !t.hidden; } if (!this.groups().has(t.id)) this.sel = null;
+      for (const e of [...l]) if (mine(e)) { if (e.link) { if (t.hidden) e.hidden = false; else this.onNight([e.link], false); } else e.hidden = !t.hidden; } if (!this.groups().has(t.id)) this.sel = null;
     } else if (name === "del") {
       { for (const e of l) if (mine(e) && e.link) P.aod.gone.push(e.link); const rest = l.filter((e) => !mine(e)); l.length = 0; l.push(...rest); this.sel = null; }
     } else if (name === "dup") {
-      const g = uid(), at = Math.max(...l.map((e, i) => (mine(e) ? i : -1))), n = t.els.map((e) => { const c = { ...copy(e), id: uid(), x: e.x + 8, y: e.y + 8, g }; delete c.link; delete c.set; return c; }); l.splice(at + 1, 0, ...n); this.sel = "g:" + g;
+      const g = uid(), at = Math.max(...l.map((e, i) => (mine(e) ? i : -1))), n = t.els.map((e) => { const c = { ...copy(e), id: uid(), x: e.x + 8, y: e.y + 8, g }; delete c.link; delete c.set; return c; }); l.splice(at + 1, 0, ...n); if (P.gn && P.gn[t.id.slice(2)]) P.gn[g] = P.gn[t.id.slice(2)]; this.sel = "g:" + g;
     } else if (name === "up" || name === "down") {
       // the parts keep their order and step over the next one that isn't theirs
       const up = name === "up", block = l.filter(mine), rest = l.filter((e) => !mine(e)), top = l.lastIndexOf(block[block.length - 1]), low = l.indexOf(block[0]);
@@ -435,19 +461,22 @@ export class Maker {
     const layers = this.all().map((k) => layer(k)); if (aod) for (const w of P.wake) if (!P.aod.els.some((k) => k.link === w.id) && !["bg", "spot", "tap"].includes(w.type) && (onAod(w) || w.type === "image" || w.type === "film")) layers.unshift(layer(w, true));
     // front first; a group stands where its front part is, with its parts below it
     const teams = this.groups(), front = [], done = new Set(); layers.reverse();
-    for (const k of layers) { const g = this.groupOf(k.id); if (!g) { front.push(k); continue; } if (done.has(g)) continue; done.add(g); const l = layers.filter((o) => teams.get(g).some((m) => m.id === o.id)); front.push({ id: g, name: `Group of ${l.length}`, icon: "", group: true, sub: l.map((o) => o.name).join(", "), hidden: l.every((o) => o.hidden), linked: false, changed: false, lock: l.some((o) => o.lock) }, ...l.map((o) => ({ ...o, inside: true }))); }
+    for (const k of layers) { const g = this.groupOf(k.id); if (!g) { front.push(k); continue; } if (done.has(g)) continue; done.add(g); const l = layers.filter((o) => teams.get(g).some((m) => m.id === o.id)); front.push({ id: g, name: this.groupName(g), icon: "", group: true, sub: l.map((o) => o.name).join(", "), hidden: l.every((o) => o.hidden), linked: false, changed: false, lock: l.some((o) => o.lock) }, ...l.map((o) => ({ ...o, inside: true }))); }
     const names = new Map(), opts = this.all().filter((k) => k.type !== "bg").reverse().map((k) => { const t = title(k), n = (names.get(t) || 0) + 1; names.set(t, n); return [k.id, n > 1 ? `${t} ${n}` : t]; });
     const bond = (l, v) => ({ k: "@group", t: "multi", l, s: "Parts of a group move and resize together. Tap a part again to change it alone.", o: opts, v }), tied = e && (e.type === "group" ? e.els : teams.get(this.groupOf(e.id)) || [e]).map((k) => k.id);
-    const gang = () => [{ name: "Group", rows: [bond("Parts", tied), { k: "@nudge", t: "nudge", l: "One Pixel", v: null }, { k: "@centerX", t: "do", l: "Centre Across", v: null }, { k: "@centerY", t: "do", l: "Centre Down", v: null }, { k: "@ungroup", t: "do", l: "Ungroup", v: null }] }];
-    const fill = (s) => ({ name: s.name, rows: s.rows.map((r) => ({ ...r, v: r.k === "curve" ? (e.bend ? Math.round(5000 / e.bend) : 0) : e[r.k] ?? null, own: !!(e.set && r.k in e.set) })) });
+    const own = e && !aod ? this.pairs(e) : [], nights = own.length ? [{ name: "Always-On", rows: [{ k: "night.on", t: "switch", l: "On Always-On Too", s: P.aod.own ? null : "The face has no always-on screen of its own yet: Face, Always-On", v: own.some(([, c]) => c && !c.hidden) },
+      ...(own.some(([, c]) => c && !c.hidden) ? [{ k: "night.look", t: "pick", l: "Looks", o: [["auto", "As Set for the Face"], ["hollow", "Hollow"], ["same", "The Same"], ["dim", "Dimmed"]], v: own[0][0].nl || "auto" }] : []),
+      ...(own.some(([, c]) => c && edited(c)) ? [{ k: "@nightCopy", t: "do", l: "Copy to Always-On Again", s: "Its copy there has changes of its own", ask: "The copy on the always-on screen has changes of its own. Copying again replaces them." }] : [])] }] : [];
+    const gang = () => [{ name: "Group", rows: [bond("Parts", tied), { k: "@align", t: "acts", l: "Line Up", o: [["centerX", "Middle Across"], ["centerY", "Middle Down"]], v: null }, { k: "@ungroup", t: "do", l: "Ungroup", v: null }] }, ...nights];
+    const fill = (s) => ({ name: s.name, rows: s.rows.map((r) => ({ ...r, v: r.k === "curve" ? (e.bend ? Math.round(5000 / e.bend) : 0) : r.k === "paint" ? (e.grad ? e.grad.t : "none") : r.k === "grad" ? e.grad.s : r.k.startsWith("grad.") ? e.grad[r.k.slice(5)] ?? { a: 180, x: 50, y: 50 }[r.k.slice(5)] ?? null : e[r.k] ?? null, own: !!(e.set && r.k in e.set) })) });
     const face = [{ k: "face.name", t: "text", l: "Name", v: P.name }, { k: "face.dev", t: "pick", l: "Band", o: Object.entries(BANDS).map(([k, v]) => [k, v[0]]), v: P.dev }];
-    const night = [{ k: "face.own", t: "switch", l: "Own Always-On Screen", s: "Off: the band shows its own clock", v: P.aod.own }, ...(P.aod.own ? [{ k: "face.follow", t: "switch", l: "Follow Wake", s: "New parts appear here too, at the same place", v: P.aod.follow }, { k: "face.look", t: "pick", l: "Copied Parts Are", o: [["hollow", "Hollow"], ["same", "The Same"], ["dim", "Dimmed"]], v: P.aod.look }, ...(P.aod.look === "hollow" ? [{ k: "face.line", t: "slider", l: "Outline", min: 0.5, max: 6, step: 0.5, u: "", v: P.aod.line }] : []), { k: "face.color", t: "color", l: "One Colour for All", none: true, v: P.aod.color }, { k: "face.ghost", t: "switch", l: "Show Wake Behind", s: "Only here, to line things up", v: this.ghost }, { k: "@copyWake", t: "do", l: "Copy Everything from Wake Again", s: "Undoes changes to copied parts" }] : [])];
-    this.post({ type: "mk", id: P.id, name: P.name, state: this.state, undo: this.hist.length > 0, redo: this.next.length > 0, layers: front, bond: opts.length > 1 ? bond("Group Parts", []) : null, face, night, own: P.aod.own,
-      sel: e && e.type === "group" ? { id: e.id, type: "group", name: `Group of ${e.els.length}`, icon: "", linked: false, changed: false, lock: e.lock, only: false, groups: gang() } : e ? { id: e.id, type: e.type, name: title(e), icon: iconOf(e), linked: !!e.link, changed: !!(e.set && Object.keys(e.set).length), lock: !!e.lock, only: aod && !e.link, groups: settings(e, env).map(fill).map((s) => (s.name === "Place" && opts.length > 1 ? { name: s.name, rows: [bond(this.groupOf(e.id) ? "In a Group With" : "Group With", tied), ...s.rows] } : s)) } : null });
+    const night = [{ k: "face.own", t: "switch", l: "Own Always-On Screen", s: "Off: the band shows its own clock", v: P.aod.own }, ...(P.aod.own ? [{ k: "face.follow", t: "switch", l: "Follow Wake", s: "New parts appear here too, at the same place", v: P.aod.follow }, { k: "face.look", t: "pick", l: "Copied Parts Are", o: [["hollow", "Hollow"], ["same", "The Same"], ["dim", "Dimmed"]], v: P.aod.look }, ...(P.aod.look === "hollow" ? [{ k: "face.line", t: "slider", l: "Outline", min: 0.5, max: 6, step: 0.5, u: "", v: P.aod.line }] : []), { k: "face.color", t: "color", l: "One Colour for All", none: true, v: P.aod.color }, { k: "face.ghost", t: "switch", l: "Show Wake Behind", s: "Only here, to line things up", v: this.ghost }, { k: "@copyWake", t: "do", l: "Copy Everything from Wake Again", ask: P.aod.els.some((k) => !k.link || edited(k)) ? "Parts you changed on the always-on screen go back to how they are on wake." : null }] : [])];
+    this.post({ type: "mk", id: P.id, name: P.name, state: this.state, undo: this.hist.length > 0, redo: this.next.length > 0, edited: this.edited, layers: front, bond: opts.length > 1 ? bond("Group Parts", []) : null, face, night, own: P.aod.own,
+      sel: e && e.type === "group" ? { id: e.id, type: "group", name: this.groupName(e.id), icon: "", linked: false, changed: false, lock: e.lock, only: false, turn: false, groups: gang() } : e ? { id: e.id, type: e.type, name: title(e), icon: iconOf(e), linked: !!e.link, changed: !!(e.set && Object.keys(e.set).length), lock: !!e.lock, only: aod && !e.link, turn: this.turns(e), rot: Math.round(e.rot || 0), groups: [...settings(e, env).map(fill), ...nights].map((s) => (s.name === "Place" && opts.length > 1 ? { name: s.name, rows: [bond(this.groupOf(e.id) ? "In a Group With" : "Group With", tied), ...s.rows] } : s)) } : null });
   }
   save(now) {
     if (!this.P) return; clearTimeout(this.saver); const P = this.P;
-    const go = () => { if (!P) return; const c = this.P === P || now ? this.still("wake") : null, o = canvas(this.W, this.H); if (c) o.getContext("2d").drawImage(c, 0, 0); this.post({ type: "mksave", id: P.id, name: P.name, json: JSON.stringify(P), png: c ? o.toDataURL("image/png").split(",")[1] : null }); };
+    const go = () => { if (!P) return; if (this.P === P) { const was = this.edited; this.edited = JSON.stringify(P) !== this.clean; if (was !== this.edited) this.tell(true); } const c = this.P === P || now ? this.still("wake") : null, o = canvas(this.W, this.H); if (c) o.getContext("2d").drawImage(c, 0, 0); this.post({ type: "mksave", edited: this.edited, id: P.id, name: P.name, json: JSON.stringify(P), png: c ? o.toDataURL("image/png").split(",")[1] : null }); };
     if (now) go(); else this.saver = setTimeout(go, 700);
   }
   /** Things worth knowing before the face goes on the band. */
@@ -463,7 +492,10 @@ export class Maker {
   }
   /** The finished face. */
   async build() {
-    await this.need(); const P = this.P, checks = this.check();
+    await this.need(); this.full = true; try { return await this.finish(); } finally { this.full = false; this.refresh(); }
+  }
+  async finish() {
+    const P = this.P, checks = this.check();
     const im = (c) => (c.im = c.im && c.im.v === c.width * 1e4 + c.height ? c.im : { v: c.width * 1e4 + c.height, w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
     const out = (p) => {
       if (p.t === "img") return { t: "img", x: p.x, y: p.y, im: im(p.c) };
@@ -471,13 +503,13 @@ export class Maker {
       const q = { ...p }; if (p.c) q.im = im(p.c); if (p.frames) q.frames = p.frames.map(im); if (p.unit) q.unit = im(p.unit); return q;
     };
     const screens = [], W = this.W, H = this.H, heavy = new Map(), rest = () => new Promise((r) => setTimeout(r)), raw = (c) => ({ w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
-    const large = (p) => p.t === "anim" && p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4, films = this.compile("wake", 4).parts.filter(large).length;
+    const large = (p) => p.t === "anim" && (p.tail > 0 || p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4), films = this.compile("wake", 4).parts.filter(large).length;
     for (const s of P.aod.own ? ["wake", "aod"] : ["wake"]) {
       const l = [];
       for (const p of this.compile(s, 4).parts) {
         const area = [p.c, p.unit, ...(p.frames || [])].reduce((n, c) => n + (c ? c.width * c.height : 0), 0), root = (this.all(s).find((e) => e.id === p.of) || {}); heavy.set(root.link || p.of, (heavy.get(root.link || p.of) || 0) + area);
         if (large(p)) {
-          const pics = new Map(), z = await lighten({ frames: p.frames.map((c) => pics.get(c) || pics.set(c, raw(c)).get(c)), ms: p.ms, x: p.x, y: p.y }, { W, H, R: P.dev === "pro" ? 48 : W / 2, room: (p.free ? 2.4e6 : 1.6e6) / films, free: p.free, rest });
+          const pics = new Map(), z = await lighten({ frames: p.frames.map((c) => pics.get(c) || pics.set(c, raw(c)).get(c)), ms: p.ms, x: p.x, y: p.y, tail: p.tail }, { W, H, R: P.dev === "pro" ? 48 : W / 2, room: (p.free ? 2.4e6 : 1.6e6) / films, free: p.free, rest });
           if (!z) continue;
           if (z.still) { const f = canvas(z.still.w, z.still.h); f.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(z.still.rgba), z.still.w, z.still.h), 0, 0); const k = inked(f); if (k) l.push(out({ t: "img", c: crop(f, k), x: z.still.x + k[0], y: z.still.y + k[1] })); }
           if (z.frames.length) {
@@ -486,6 +518,8 @@ export class Maker {
           }
           continue;
         }
+        // many large pictures for one value, like the steps of a ring: one byte a pixel is enough for their few colours
+        if (p.t === "list" && area >= 6e4) { const z = indexed(p.frames.map(raw)); if (z) { l.push({ ...p, frames: z }); continue; } }
         if (p.t !== "img") { l.push(out(p)); continue; }
         // only the part of a fixed picture that is on the screen and not empty
         const k = inked(p.c); if (!k) continue;

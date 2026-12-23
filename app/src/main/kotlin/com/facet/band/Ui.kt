@@ -46,12 +46,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -141,24 +144,36 @@ fun act(name: String, d: Act) = Act.entries.firstOrNull { it.name == name } ?: d
 fun FacetApp(host: MainActivity, band: Band) {
     var theme by remember { mutableStateOf(Prefs.str(host, "theme", "system")) }
     val mode = when (theme) { "dark" -> ThemeMode.Dark; "light" -> ThemeMode.Light; else -> ThemeMode.System }
-    val accent = remember {
-        try {
-            Accent(Color(host.getColor(android.R.color.system_accent1_600)), Color(host.getColor(android.R.color.system_accent1_300)))
-        } catch (_: Throwable) {
-            Accent.Blue
-        }
-    }
+    var own by remember { mutableStateOf(Prefs.str(host, "accent", "")) }
+    val accent = remember(own, host.resumed) { hex(own)?.let { shades(it) } ?: phoneAccent(host) }
     COUI17Theme(mode = mode, accent = accent, platformMaterials = true) {
-        Shell(host, band, theme) {
-            theme = it
-            Prefs.set(host, "theme", it)
-            host.bars(it)
-        }
+        Shell(host, band, theme, { theme = it; Prefs.set(host, "theme", it); host.bars(it) }, own) { own = it; Prefs.set(host, "accent", it) }
     }
 }
 
+/** The phone's own accent: Android's palette, else the one of the maker's theme. */
+private fun phoneAccent(c: android.content.Context): Accent {
+    try { return Accent(Color(c.getColor(android.R.color.system_accent1_600)), Color(c.getColor(android.R.color.system_accent1_300))) } catch (_: Throwable) { }
+    return try {
+        val v = android.util.TypedValue()
+        if (android.view.ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault).theme.resolveAttribute(android.R.attr.colorAccent, v, true)) shades(Color(v.data)) else Accent.Blue
+    } catch (_: Throwable) {
+        Accent.Blue
+    }
+}
+/** One colour, dark enough for white letters on it by day and light enough to stand out at night. */
+private fun shades(c: Color): Accent {
+    val h = FloatArray(3)
+    android.graphics.Color.colorToHSV(c.toArgb(), h)
+    fun fit(ok: (Float) -> Boolean, step: () -> Unit): Color { var n = 0; while (!ok(Color(android.graphics.Color.HSVToColor(h)).luminance()) && n++ < 60) step(); return Color(android.graphics.Color.HSVToColor(h)) }
+    val day = fit({ it < 0.42f }) { h[2] = (h[2] - 0.02f).coerceAtLeast(0f) }
+    android.graphics.Color.colorToHSV(c.toArgb(), h)
+    val night = fit({ it in 0.13f..0.62f }) { if (Color(android.graphics.Color.HSVToColor(h)).luminance() > 0.62f) h[2] -= 0.02f else if (h[2] < 1f) h[2] = minOf(1f, h[2] + 0.03f) else h[1] = (h[1] - 0.02f).coerceAtLeast(0f) }
+    return Accent(day, night)
+}
+
 @Composable
-private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (String) -> Unit) {
+private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (String) -> Unit, accent: String, setAccent: (String) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Band) }
     var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
     val dark = LocalIsDarkTheme.current
@@ -237,6 +252,8 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
         }
         Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             CompositionLocalProvider(LocalBlurEnabled provides true, LocalBottomBarSpace provides if (sub == null) nav + 96.dp else 0.dp) {
+                // every page is found again the way it was left
+                val kept = rememberSaveableStateHolder()
                 AnimatedContent(
                     targetState = sub to tab,
                     transitionSpec = {
@@ -251,7 +268,7 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                     },
                     label = "page",
                 ) { (s, t) ->
-                    when (s) {
+                    kept.SaveableStateProvider(if (s != null) "sub $s" else "tab $t") { when (s) {
                         Sub.Maker -> MakerPage(host, band) { sub = null }
                         Sub.MyBand -> MyBandPage(host, band.mine, { sub = Sub.SignIn }) { sub = null }
                         Sub.SignIn -> SignInPage(band.mine, { sub = Sub.MyBand }) { sub = Sub.MyBand }
@@ -267,9 +284,9 @@ private fun Shell(host: MainActivity, band: Band, theme: String, setTheme: (Stri
                                 sub = Sub.Inspect
                             }
                             Tab.Data -> DataPage(band, panel)
-                            Tab.Settings -> SettingsPage(host, band, theme, setTheme) { sub = it }
+                            Tab.Settings -> SettingsPage(host, band, theme, setTheme, accent, setAccent) { sub = it }
                         }
-                    }
+                    } }
                 }
             }
         }
