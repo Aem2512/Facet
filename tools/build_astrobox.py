@@ -1,6 +1,6 @@
 """Builds store/astrobox.json: links to the free faces that makers share through AstroBox (github.com/AstralSightStudios/AstroBox-Repo).
 
-Nothing of theirs is copied: the page names each face and its maker in English and links to the file in the maker's own repository.
+Nothing of theirs is copied: the page names each face and its maker in English, links to the file in the maker's own repository and shows the maker's own preview pictures from there.
 Left out: paid ones, tools and games. Faces locked for AstroBox's own app are marked, their link opens that app. English names and descriptions: store/astrobox_en.tsv.
   python tools/build_astrobox.py      needs a signed-in gh; lists new free faces that have no English line yet
 """
@@ -19,6 +19,8 @@ def gh(*a):
 def ask(rows, part):
     q = "{" + " ".join(f'r{j}:repository(owner:{json.dumps(x["repo_owner"])},name:{json.dumps(x["repo_name"])}){{{part(x)}}}' for j, x in enumerate(rows)) + "}"
     p = subprocess.run(["gh", "api", "graphql", "-f", "query=" + q], capture_output=True, text=True, encoding="utf-8")   # a repository that is gone is an error, the others still come
+    if not p.stdout.startswith("{"):
+        raise SystemExit("GitHub didn't answer: " + (p.stderr or p.stdout)[:300])
     return json.loads(p.stdout)["data"]
 
 
@@ -69,6 +71,16 @@ with ThreadPoolExecutor(4) as ex:
                 x["f"][d] = re.sub(r"^\./", "", v["file_name"])
     known = [x for x in known if x["f"] and x["oid"]]
     list(ex.map(sizes, batches(known)))
+    for x in known:                                                                           # the maker's pictures: the big one first, then up to five more
+        i = x["m"]["item"]
+        p = i.get("preview") or []
+        l = [i.get("cover") or x["cover"], *([p] if isinstance(p, str) else p), i.get("icon") or x["icon"]]
+        l = [re.sub(r"^\./", "", q) for q in l if isinstance(q, str) and re.search(r"\.(png|jpe?g|webp|gif)$", q, re.I) and "://" not in q]
+        x["keep"], x["f"] = x["f"], {f"p{n}": q for n, q in enumerate(dict.fromkeys(l))}
+    list(ex.map(sizes, batches(known, 6)))
+    for x in known:
+        l = [f for f, n in x["f"].values() if 0 < n < 3 * 2 ** 20]
+        x["pics"], x["f"] = (l[:-1][:6] or l), x["keep"]                                      # the last one is the small icon: only if there is nothing else
 todo = [(x, k) for x in known for k in x["f"]]
 with ThreadPoolExecutor(10) as ex:
     heads = list(ex.map(lambda t: head(f'https://raw.githubusercontent.com/{t[0]["repo_owner"]}/{t[0]["repo_name"]}/{t[0]["oid"]}/{urllib.parse.quote(t[0]["f"][t[1]][0])}'), todo))
@@ -91,7 +103,7 @@ for x in reversed(known):                                                       
     own = [a["name"].strip() for a in (x["m"]["item"].get("author") or []) if isinstance(a, dict) and a.get("name")]
     plain = [a for a in own if a.isascii() and not a.startswith("bandbbs_")]
     o = dict(id="ab-" + x["id"], name=name, original=x["name"], maker=", ".join(plain) if plain and len(plain) == len(own) else x["repo_owner"], kind=KINDS[kind], about=about,
-             repo=x["repo_owner"] + "/" + x["repo_name"], commit=x["oid"], files=[dict(dev=k, path=f, size=n) for k, (f, n) in x["f"].items()])
+             repo=x["repo_owner"] + "/" + x["repo_name"], commit=x["oid"], pics=x["pics"], files=[dict(dev=k, path=f, size=n) for k, (f, n) in x["f"].items()])
     if own and not (plain and len(plain) == len(own)):
         o["maker_own"] = ", ".join(a for a in own if not a.startswith("bandbbs_")) or None
         if not o["maker_own"]:
