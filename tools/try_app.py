@@ -92,7 +92,7 @@ elif part == "band7":
 elif part == "signin":
     tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); at(0.4, 0.408); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
 elif part == "community":
-    tab(1); time.sleep(3); tap("Store"); time.sleep(14); swipe(660, 520, 60, 520, 300); time.sleep(1); swipe(660, 520, 60, 520, 300); shot("chips", 2); tap("Community"); shot("community", 8); at(0.18, 0.46); shot("detail", 8); tap("Get"); shot("got", 16); button(); shot("aod", 4); tab(1); time.sleep(3); shot("added", 4)
+    tab(1); time.sleep(3); tap("Store"); time.sleep(14); shot("chips", 2); tap("Community"); shot("community", 8); at(0.18, 0.46); shot("detail", 8); tap("Get"); shot("got", 16); button(); shot("aod", 4); tab(1); time.sleep(3); shot("added", 4)
 elif part == "store7":
     tab(1); time.sleep(3); tap("Store"); time.sleep(12); tap("Your Band"); time.sleep(2); tap("Band 7"); shot("store7", 6); at(0.18, 0.52); shot("detail", 6); tap("Get"); shot("got", 14); button(); shot("aod", 4)
 elif part == "store":

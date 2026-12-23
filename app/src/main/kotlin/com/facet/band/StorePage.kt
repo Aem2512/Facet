@@ -175,7 +175,7 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     val dev = cat.devices.firstOrNull { it.id == s.dev } ?: cat.devices.first()
     val here = cat.faces.filter { f -> f.files.any { it.dev == dev.id } }
     val omb = Store.target(dev.id)?.let { s.community[it] }.orEmpty()
-    val categories = here.map { it.category }.distinct() + if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()
+    val categories = (if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()) + here.map { it.category }.distinct()
     val on = s.category.takeIf { it in categories }.orEmpty()
     val q = query.trim()
     val shown = here.filter { (on.isEmpty() || it.category == on) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
