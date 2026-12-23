@@ -91,8 +91,10 @@ class MainActivity : ComponentActivity() {
 
     /** The same faces for the Band 7, for owners of one. */
     fun samples7() {
-        if (Prefs.on(this, "samples7", false)) return
-        Prefs.set(this, "samples7", true)
+        if (Prefs.on(this, "samples7b", false)) return
+        Prefs.set(this, "samples7b", true)
+        // the first versions stayed black on the band
+        listOf("a0ba92469aac6bd88a2c", "4402cc57c2a3466225cc").filter { id -> band.faces.any { it.id == id } }.forEach { band.delete(it) }
         Thread {
             val list = (assets.list("faces7") ?: emptyArray()).mapNotNull { n -> try { n to assets.open("faces7/$n").use { it.readBytes() } } catch (_: Exception) { null } }
             runOnUiThread { enqueue(list, false) }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0-beta.7
+- Smart Band 7: Zoom Dial and Zoom Vakit Clock run on the real band now; the first versions stayed black there. The new ones take their place in your Library once your Band 7 is found. Remove the old ones from the band yourself.
+- The Store has a Band 7 section with both of them.
+- Facet shows a Band 7 face black, with the reason under Inspect, when it would stay black on the real band.
+
 ## 1.3.0-beta.6
 - Filled rings look on the band like they do here: full width and round ends. The band lit only half of their width and cut them off straight. Open a design with rings, save it again and install it.
 - Rings without round ends, and faces by others, are drawn here the way the band draws them.

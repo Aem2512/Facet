@@ -13,13 +13,14 @@ OUT = ROOT / "store"
 PIC = OUT / "p"
 BASE = f"https://github.com/Aem2512/Facet/releases/download/{tag}/"
 DEVICES = [dict(id="band10", name="Band 10 / 11", w=212, h=520, r=106), dict(id="band9", name="Band 9", w=192, h=490, r=96),
+           dict(id="band7", name="Band 7", w=192, h=490, r=96),
            dict(id="band10pro", name="Band 10 Pro", w=336, h=480, r=48), dict(id="band9pro", name="Band 8 Pro / 9 Pro", w=336, h=480, r=48)]
 # art inside belongs to others, or the maker only allows personal use
 LEAVE_OUT = {"flappy-bird"}
 
 def entry_file(path, dev, url, label=None):
     b = Path(path).read_bytes()
-    assert b[:4] == b"\x5a\xa5\x34\x12", path
+    assert b[:4] in (b"\x5a\xa5\x34\x12", b"PK\x03\x04"), path
     e = dict(dev=dev, url=url, size=len(b), sha256=hashlib.sha256(b).hexdigest())
     if label:
         e["label"] = label

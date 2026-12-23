@@ -91,6 +91,8 @@ elif part == "band7":
     tab(1); time.sleep(3); at(0.5, 0.4); shot("open2", 8); tab(1); time.sleep(3); sh("shell", "input", "swipe", "130", "640", "130", "640", "900"); time.sleep(3); tap("Install on Band"); shot("sending", 0.2); shot("installed", 12); tap("Done")
 elif part == "signin":
     tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); at(0.4, 0.408); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
+elif part == "store7":
+    tab(1); time.sleep(3); tap("Store"); time.sleep(12); tap("Your Band"); time.sleep(2); tap("Band 7"); shot("store7", 6); at(0.18, 0.52); shot("detail", 6); tap("Get"); shot("got", 14); button(); shot("aod", 4)
 elif part == "store":
     tab(1); shot("faces", 3); tap("Store"); shot("store", 12); at(0.5, 0.78); shot("both", 6); tap("Close"); time.sleep(2); at(0.82, 0.78); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14); tab(1); time.sleep(3)
     for _ in range(3): swipe(360, 1250, 360, 450, 400); time.sleep(1)
