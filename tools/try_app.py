@@ -47,18 +47,23 @@ if part == "home":
     button(hold=True); shot("choose", 7); tap("Next Face"); shot("chosen", 3); button(); shot("turning", 0.4); shot("next", 5)
 elif part == "maker":
     tab(1); shot("faces", 3); tap("Make"); shot("make", 14); tap("Bold"); shot("editor", 8)
-    at(0.5, 0.28); shot("time_selected", 4); tap("Font"); tap("Font", last=True); shot("fonts", 5); tap("Outfit"); time.sleep(3); back(); shot("font_changed", 3)
-    tap("Always-On"); shot("aod", 4); tap("Outline"); shot("outline", 3); tap("Wake"); time.sleep(1); tap("All Parts"); tap("Face"); shot("checks", 5); swipe(360, 1400, 360, 1000, 400); shot("checks_below", 3)
-    tap("Layers"); shot("layers", 3); tap("Try It"); shot("built", 12); button(); shot("built_aod", 4)
+    swipe(360, 440, 420, 520, 500); shot("drag_does_nothing", 2); at(0.5, 0.28); shot("selected", 4); swipe(360, 440, 420, 470, 500); shot("dragged", 3)
+    tap("Up", hold=True); shot("arrow_held", 1); tap("Turn Right"); tap("Turn Right"); shot("turned", 2)
+    tap("Font"); shot("font_tab", 3); swipe(500, 1260, 560, 1260, 500); shot("slid", 2)
+    # the finger moves away from the slider first: fine steps
+    sh("shell", "input", "motionevent", "DOWN", "500", "1260"); sh("shell", "input", "motionevent", "MOVE", "530", "1262"); sh("shell", "input", "motionevent", "MOVE", "540", "1000")
+    for x in range(545, 640, 12): sh("shell", "input", "motionevent", "MOVE", str(x), "1000")
+    shot("fine", 0.05); sh("shell", "input", "motionevent", "UP", "640", "1000"); shot("fine_done", 1.5)
+    tap("Place"); shot("place", 3); tap("Always-On", last=True); shot("night_tab", 3); tap("More"); shot("more", 3); back()
 elif part == "maker2":
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
-    swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Text"); shot("text", 4)
-    at(0.25, 0.615); time.sleep(1); at(0.3, 0.725); time.sleep(2); sh("shell", "input", "text", "Hi"); shot("typing", 5); back()
-    tap("All Parts"); time.sleep(1); swipe(360, 1400, 360, 1000, 400); time.sleep(2); tap("Icon"); shot("icon", 4); tap("Icon", last=True); shot("icons", 5); back(); tap("Try It"); shot("built", 12)
-    tab(1); time.sleep(2); tap("Make"); shot("designs", 4); tap("Bold", last=True, hold=True); shot("menu", 3)
+    swipe(360, 1400, 360, 1000, 400); shot("add_scrolled", 2); tap("Text"); shot("text", 4); tap("Rename"); tap("Text", last=True)
+    tap("All Parts"); shot("add_same_place", 2); tap("Layers"); shot("layers", 3); tap("Face"); shot("face", 6); tap("Data"); shot("data", 3); tap("Back"); shot("asks_leaving", 3); tap("Keep Editing"); time.sleep(2)
+    tap("Save"); shot("asks_saving", 3); tap("Save", last=True); shot("built", 14); button(); shot("built_aod", 4); tab(1); time.sleep(2); shot("still_make", 3); tap("Library"); shot("library", 4)
 elif part.startswith("maker3"):
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8); at(0.5, 0.28); time.sleep(4)
-    tap("Colour"); shot("group", 3); p = find("Colour", True); print("row", p); at(p[0] / 720 if p else 0.5, p[1] / 1600 if p else 0.72); shot("colours", 5); at(0.66, 0.648); shot("picked", 3); swipe(180, 1215, 420, 1215, 500); shot("dragged", 3); back(); shot("coloured", 2)
+    tap("Colour"); shot("colour_tab", 3); tap("Colour", last=True); shot("palette", 5); tap("Save This Colour"); shot("saved", 2); tap("Sliders"); shot("sliders", 3); tap("Circle"); shot("circle", 3); at(0.62, 0.62); shot("picked", 2); back(); time.sleep(2)
+    tap("Colouring"); shot("ways", 3); tap("Straight"); shot("gradient", 3); tap("Colours"); shot("stops", 4); tap("Add a Colour"); shot("three", 3); back(); shot("done", 3)
 elif part in ("group", "group2"):
     tab(1); time.sleep(3); tap("Make"); time.sleep(12)
     for _ in range(2): swipe(640, 640, 90, 640, 600); time.sleep(2)
@@ -66,12 +71,12 @@ elif part in ("group", "group2"):
     if part == "group":
         tap("Group of 6"); shot("group", 3); swipe(330, 420, 390, 470, 500); shot("moved", 3); tap("Parts"); shot("parts", 4)
     else:
-        tap("Group Parts"); shot("list", 4); tap("Date"); time.sleep(1); tap("Hours"); shot("ticked", 2); back(); shot("new_group", 4); tap("Try It"); shot("built", 12); button(); shot("built_aod", 4)
+        tap("Group Parts"); shot("list", 4); tap("Date"); time.sleep(1); tap("Hours"); shot("ticked", 2); back(); shot("new_group", 4); tap("Back"); time.sleep(2); tap("Don't Save"); shot("left", 4)
 elif part == "band":
     # against a pretend band on this computer (test/java/.../LinkTest serve)
     sh("shell", "pm", "grant", "com.facet.band", "android.permission.BLUETOOTH_CONNECT"); tab(3); time.sleep(3); tap("My Band"); shot("my_band", 4)
     tap("Enter the Key"); time.sleep(3); tap("32 digits and letters a to f"); time.sleep(1); sh("shell", "input", "text", "00112233445566778899aabbccddeeff"); time.sleep(2); tap("Save"); time.sleep(2)
-    tap("Show Its Faces"); shot("faces_on_band", 7); back(); tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("sending", 0.2); shot("sending2", 0.2); shot("installed", 14); tap("Done"); time.sleep(3); tab(2); shot("after", 3)
+    tap("Show Its Faces"); shot("faces_on_band", 7); back(); tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("sending", 0.2); shot("sending2", 0.2); shot("installed", 14); tap("Done"); time.sleep(3); shot("mark", 1); tap("Zoom Dial", hold=True); time.sleep(3); tap("Duplicate"); shot("copy", 6); tab(2); shot("after", 3)
 elif part == "band2":
     tab(1); time.sleep(3); tap("Zoom Dial", hold=True); time.sleep(3); tap("Install on Band"); shot("not_set_up", 4); tap("Allow Nearby Devices"); shot("asks", 4); tap("Allow"); shot("allowed", 3)
     tap("Enter the Key"); time.sleep(3); tap("32 digits and letters a to f"); time.sleep(1); sh("shell", "input", "text", "ff112233445566778899aabbccddeeff"); time.sleep(2); tap("Save"); shot("pending", 3)
@@ -84,7 +89,7 @@ elif part == "band7":
 elif part == "signin":
     tab(3); time.sleep(3); tap("My Band"); time.sleep(3); tap("Sign In with Xiaomi"); shot("s15", 15); shot("s30", 13); at(0.4, 0.408); time.sleep(3); sh("shell", "input", "text", "test"); shot("typing", 4); back(); back(); shot("back", 3)
 elif part == "store":
-    tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Aurora"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
+    tab(1); shot("faces", 3); tap("Store"); shot("store", 12); tap("Facet Rings"); shot("detail", 6); tap("Get"); shot("getting", 1); shot("got", 14)
     tab(1); shot("store_after", 4); swipe(360, 1250, 360, 350, 300); shot("store_scrolled", 5)
 elif part == "faces":
     tab(1); shot("faces", 4)
@@ -101,7 +106,7 @@ elif part == "faces":
         shot("zip", 3); shot("zip_later", 8); tab(1); shot("faces_after", 4)
     else: print("no media id", q[-300:])
 elif part == "settings":
-    tab(3); shot("settings", 4); tap("Case and Strap"); shot("look", 4); tap("Orange"); tap("Silver"); back(); swipe(360, 1200, 360, 400, 400); shot("settings2", 3)
+    tab(3); shot("settings", 4); tap("Own Accent Colour"); shot("accent", 4); at(0.78, 0.60); shot("accent_picked", 2); back(); shot("accent_on", 2); tap("Case and Strap"); shot("look", 4); tap("Orange"); tap("Silver"); back(); swipe(360, 1200, 360, 400, 400); shot("settings2", 3)
     tap("Updates"); shot("updates", 3); tap("Check Now"); shot("checked", 8); back(); tab(0); shot("home_silver", 6); tab(2); swipe(360, 1300, 360, 900, 500); shot("data", 5)
 else:
     at(0.5, 0.093); shot("inspect", 6); at(0.5, 0.145); shot("console", 4); at(0.8, 0.145); shot("files", 4); at(0.3, 0.212); shot("file", 25); back(); at(0.3, 0.274); shot("picture", 7)

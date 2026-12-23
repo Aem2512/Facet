@@ -498,6 +498,11 @@ export class Maker {
     const P = this.P, checks = this.check();
     const im = (c) => (c.im = c.im && c.im.v === c.width * 1e4 + c.height ? c.im : { v: c.width * 1e4 + c.height, w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
     const out = (p) => {
+      if (p.t === "hand") {
+        // a real Band 11 turns a hand around the middle of its picture, whatever point the face names: so both are the same here
+        const w = 2 * Math.max(p.px, p.c.width - p.px), h = 2 * Math.max(p.py, p.c.height - p.py), c = canvas(w, h); c.getContext("2d", { willReadFrequently: true }).drawImage(p.c, w / 2 - p.px, h / 2 - p.py);
+        return { ...p, c, im: im(c), px: w / 2, py: h / 2, x: p.x + p.px - w / 2, y: p.y + p.py - h / 2 };
+      }
       if (p.t === "img") return { t: "img", x: p.x, y: p.y, im: im(p.c) };
       if (p.t === "slot") return { t: "slot", x: p.x, y: p.y, options: p.options.map((o) => ({ ...o, icon: im(o.icon), ring: im(o.ring), parts: o.parts.map(out) })) };
       const q = { ...p }; if (p.c) q.im = im(p.c); if (p.frames) q.frames = p.frames.map(im); if (p.unit) q.unit = im(p.unit); return q;

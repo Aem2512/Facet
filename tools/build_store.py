@@ -36,10 +36,14 @@ shutil.rmtree(up, ignore_errors=True)
 os.makedirs(up)
 out = []
 for o in json.load(open(own, encoding="utf-8")):
-    out.append(dict(id=o["id"], name=o["name"], author="Emre", author_url="https://github.com/Aem2512", license="GPL-3.0",
-                    source="https://github.com/Aem2512/ZoomDial", category=o["category"], description=o["description"],
+    out.append(dict(id=o["id"], name=o["name"], author=o.get("author", "Emre"), author_url=o.get("author_url", "https://github.com/Aem2512"), license=o.get("license", "GPL-3.0"),
+                    source=o.get("source", "https://github.com/Aem2512/ZoomDial"), category=o["category"], description=o["description"],
                     pic=webp(Image.open(o["pic"]), o["id"] + ".webp", 212),
-                    files=[entry_file(f["path"], "band10", f["url"], f.get("label")) for f in o["files"]]))
+                    files=[entry_file(f["path"], f.get("dev", "band10"), f["url"], f.get("label")) for f in o["files"]]))
+for o in json.load(open(own, encoding="utf-8")):
+    for f in o["files"]:
+        if f.get("upload"):
+            shutil.copy(f["path"], Path(up, f["url"].rsplit("/", 1)[1]))
 n = 0
 for d in sorted(Path(wf, "faces").iterdir(), key=lambda p: json.loads((p / "face.json").read_text(encoding="utf-8")).get("order", 999)):
     if d.name in LEAVE_OUT:
@@ -48,7 +52,7 @@ for d in sorted(Path(wf, "faces").iterdir(), key=lambda p: json.loads((p / "face
     r = glob.glob(f"{raw}/{d.name}_band10.*.rgba")[0]
     w, h = map(int, re.search(r"\.(\d+)x(\d+)\.rgba$", r).groups())
     e = dict(id=d.name, name=j["name"], author=j["author"], author_url=j["author_url"], license="MIT",
-             source="https://github.com/hassan-xsf/watchfaces", category=j["category"], description=j["description"],
+             source="https://github.com/hassan-xsf/watchfaces", category=j["category"], description=j["description"], made_for="pro",      # its designs are for 336 x 480; narrow screens get them squeezed
              pic=webp(Image.frombytes("RGBA", (w, h), open(r, "rb").read()), d.name + ".webp", 212),
              pic_pro=webp(Image.open(d / "preview.png"), d.name + "_pro.webp", 260), files=[])
     for dev, folder in (("band10", "b10"), ("band9", "b9"), ("band10pro", "b10pro"), ("band9pro", "b9pro")):

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0-beta.4
+- The face maker has a new screen. Every tab and setting has its own symbol, and the panel follows your finger and is grey like the rest of the app.
+- Parts move only after you tapped them. On the right of the band are four arrows and a knob for exact moves, on the left two arrows that turn.
+- The round, coloured button at the top right saves: the face goes into your Library and onto the band. Leaving with changes asks first.
+- Every slider shows its value above the knob. Move your finger away from the slider, up or down, and it gets slower for exact values.
+- Gradients with up to ten colours in any direction, from the middle, around or in stripes.
+- Colours from a palette, sliders or a colour circle. Save your own and use them in every face.
+- Each part on Wake has its own always-on settings: whether it's there, and how it looks. Copying over a part you changed there asks first.
+- Rename parts and groups. A Data tab in the maker shows your design with other values.
+- "Animation" is called GIF now. "Only Once" didn't work on the band; "Rest After Each Round" takes its place.
+- Rings with an outline have round ends at every value.
+- Hands made in the face maker are stored so that they turn around the right point on every band.
+- Install on Band really replaces the older version of a face. The Library marks what's on your band: green when it's there, orange when you changed it since.
+- Duplicate faces in the Library.
+- The 3D band is rebuilt from the measurements and photos of a real Smart Band 11: round on all sides, with glass that bends into the metal and a back where everything sits in the middle.
+- Your own accent colour, or your phone's, in Settings.
+- Store: 14 new faces made for the tall screen of Band 10 and 11, seven of them also for Band 9. Faces drawn for the Band Pro have their own section and are shown in its shape.
+- Pages stay where you left them.
+
 ## 1.3.0-beta.3
 - Animations are made light for the band. Facet used to write every picture of a GIF in full colour and size, which made the band stutter. Now only the moving part is stored, with 256 colours and at a speed the band can follow. "Pictures a Second" in an animation's settings lets you choose yourself. Open a design with a GIF and tap Try It again to make it light.
 - GIFs play at their real speed, also when their pictures last differently long.
