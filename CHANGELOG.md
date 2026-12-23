@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.3.0-beta.7
+- Community faces in the Store: the faces of the OpenMemeBand Store for Band 9, 10, 11 and the Pro bands, always up to date, with their always-on screen. Each one names its maker and links to its page there. Shown with the consent of TouchTechClub, who run that store.
 - Smart Band 7: Zoom Dial and Zoom Vakit Clock run on the real band now; the first versions stayed black there. The new ones take their place in your Library once your Band 7 is found. Remove the old ones from the band yourself.
 - The Store has a Band 7 section with both of them.
 - Facet shows a Band 7 face black, with the reason under Inspect, when it would stay black on the real band.

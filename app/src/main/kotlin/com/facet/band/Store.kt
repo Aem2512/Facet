@@ -22,17 +22,21 @@ class StoreFile(val dev: String, val url: String, val size: Long, val sha: Strin
 class StoreFace(
     val id: String, val name: String, val author: String, val authorUrl: String, val license: String, val source: String,
     val category: String, val description: String, val pic: String, val picPro: String?, val picAod: String?, val files: List<StoreFile>,
-    val wide: Boolean,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
+    val slug: String? = null,                           // its name in the OpenMemeBand Store, if it comes from there
+    val tags: List<String> = emptyList(),
+    val wide: Boolean = false,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
 )
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
 /**
  * The online catalog: one JSON file and small pictures in Facet's own repository, faces from GitHub releases.
+ * With their consent it also shows the faces of the OpenMemeBand Store (store.omb.touchtech.club), live and with their makers' names;
+ * nothing about the owner or the band is sent there but the size of its screen.
  * Besides Updater.java this is the only code in the app that goes to GitHub. The other place is Xiaomi, for the key of the owner's band (link/Cloud.java, SignInPage).
  */
 object Store {
     private const val BASE = "https://raw.githubusercontent.com/Aem2512/Facet/main/store/"
-    private val HOSTS = setOf("raw.githubusercontent.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+    private val HOSTS = setOf("raw.githubusercontent.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "store.omb.touchtech.club")
     private val pics = LruCache<String, Bitmap>(160)
 
     private fun saved(c: Context) = File(c.filesDir, "store.json")
@@ -59,11 +63,54 @@ object Store {
                     x.getString("id"), x.getString("name"), x.optString("author"), x.optString("author_url"), x.optString("license"), x.optString("source"),
                     x.optString("category"), x.optString("description"), x.getString("pic"), x.optString("pic_pro").ifEmpty { null }, x.optString("pic_aod").ifEmpty { null },
                     (0 until a.length()).map { a.getJSONObject(it) }.map { StoreFile(it.getString("dev"), it.getString("url"), it.getLong("size"), it.getString("sha256"), it.optString("label").ifEmpty { null }) },
-                    x.optString("made_for") == "pro",
+                    wide = x.optString("made_for") == "pro",
                 )
             },
         )
     }
+
+    // ------------------------------------------------------------------ the OpenMemeBand Store (docs/community-store.md in TouchTechClub/openmemeband)
+    const val OMB = "https://store.omb.touchtech.club"
+    /** Their name for a band's screen; null when they have no faces for it. */
+    fun target(dev: String): String? = when (dev) { "band10" -> "band-212x520"; "band9" -> "band-192x490"; "band10pro", "band9pro" -> "band-336x480"; else -> null }
+    private fun ombSaved(c: Context, target: String) = File(c.filesDir, "omb_$target.json")
+    private fun ombFace(o: JSONObject): StoreFace? {
+        val slug = o.optString("slug")
+        val pic = o.optString("preview")
+        if (!slug.matches(Regex("[a-z0-9-]{1,80}")) || !pic.startsWith("$OMB/f/") || o.optBoolean("sketchy")) return null
+        val t = o.optJSONArray("tags")
+        return StoreFace(
+            "omb-$slug", o.optString("name").take(60), o.optJSONObject("author")?.optString("name").orEmpty().ifBlank { "Anonymous" }.take(60), "$OMB/faces/$slug", "OpenMemeBand Store", "$OMB/faces/$slug",
+            COMMUNITY, o.optString("description").take(600), pic, null, o.optString("aodPreview").takeIf { it.startsWith("$OMB/f/") }, emptyList(), slug,
+            (0 until (t?.length() ?: 0)).map { t!!.optString(it) },
+        )
+    }
+    private fun ombList(a: JSONArray) = (0 until a.length()).mapNotNull { ombFace(a.getJSONObject(it)) }.distinctBy { it.id }
+    fun ombLast(c: Context, target: String): List<StoreFace> = try { ombList(JSONArray(ombSaved(c, target).readText())) } catch (_: Exception) { emptyList() }
+    /** All their faces for a screen, the most popular first. */
+    fun ombFetch(c: Context, target: String): List<StoreFace> {
+        val all = JSONArray()
+        for (page in 1..20) {
+            val o = JSONObject(String(get("$OMB/v1/faces?limit=60&page=$page&target=$target&sort=popular", 2L * 1024 * 1024), Charsets.UTF_8))
+            val f = o.getJSONArray("faces")
+            for (i in 0 until f.length()) all.put(f.getJSONObject(i))
+            if (!o.optBoolean("more") || f.length() == 0) break
+        }
+        val l = ombList(all)
+        if (l.isNotEmpty()) ombSaved(c, target).writeText(all.toString())
+        return l
+    }
+    /** One of them with its text and its file for this screen. */
+    fun ombDetail(f: StoreFace, dev: String): StoreFace {
+        val t = target(dev) ?: throw IOException("No face for this band")
+        val o = JSONObject(String(get("$OMB/v1/faces/${f.slug}?target=$t", 1024L * 1024), Charsets.UTF_8))
+        val file = o.getString("file")
+        val sha = o.getString("sha256")
+        if (o.optString("target") != t || !file.startsWith("$OMB/f/") || !sha.matches(Regex("[0-9a-fA-F]{64}"))) throw IOException("No file for this band")
+        val styles = o.optJSONArray("styles")?.length() ?: 0
+        return StoreFace(f.id, f.name, f.author, f.authorUrl, f.license, f.source, f.category, o.optString("description").take(600), f.pic, null, f.picAod, listOf(StoreFile(dev, file, o.getLong("size"), sha.lowercase(), if (styles > 1) "$styles styles to choose from on the band" else null)), f.slug, f.tags)
+    }
+    const val COMMUNITY = "Community"
 
     fun cachedPicture(path: String): Bitmap? = pics.get(path)
 
@@ -72,7 +119,7 @@ object Store {
         return try {
             val f = File(File(c.cacheDir, "store").apply { mkdirs() }, path.filter { it.isLetterOrDigit() || it in "._-" })
             if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7L * 86400_000) {
-                val b = get(BASE + path, 2L * 1024 * 1024)
+                val b = get(if (path.startsWith("https://")) path else BASE + path, 2L * 1024 * 1024)
                 val tmp = File(f.path + ".tmp" + Thread.currentThread().id)
                 tmp.writeBytes(b)
                 tmp.renameTo(f)
@@ -130,7 +177,7 @@ object Store {
     /** Other places with faces. Their files are opened in the browser and come back through "Open with". */
     val SITES = listOf(
         Triple("Watchfaces by Hassan Shakil", "Free and open source", Uri.parse("https://watchfaces.ihassn.com")),
-        Triple("OpenMemeBand Store", "Made for Band 10 and 11, with their app", Uri.parse("https://store.omb.touchtech.club")),
+        Triple("OpenMemeBand Store", "Where the Community faces come from", Uri.parse(OMB)),
         Triple("AmazfitWatchFaces", "The biggest community site", Uri.parse("https://amazfitwatchfaces.com")),
         Triple("AstroBox", "Community store, free and paid", Uri.parse("https://astrobox.online")),
     )

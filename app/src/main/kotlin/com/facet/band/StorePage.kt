@@ -76,9 +76,21 @@ class StoreState {
     var category by mutableStateOf("")
     var detail by mutableStateOf<StoreFace?>(null)
     var fresh = false
+    val community = mutableStateMapOf<String, List<StoreFace>>()   // by screen, from the OpenMemeBand Store
+    private val asked = HashSet<String>()
+    var ombFailed by mutableStateOf(false)
+
+    /** Their faces for this band: what was there last time at once, then the list as it is now. */
+    suspend fun community(ctx: Context, dev: String) {
+        val t = Store.target(dev) ?: return
+        if (t !in community) withContext(Dispatchers.IO) { Store.ombLast(ctx, t) }.takeIf { it.isNotEmpty() }?.let { community[t] = it }
+        if (t in asked) return
+        ombFailed = false
+        try { community[t] = withContext(Dispatchers.IO) { Store.ombFetch(ctx, t) }; asked += t } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; ombFailed = t !in community }
+    }
     val busy = mutableStateMapOf<String, Float>()              // file sha to progress
 
-    fun get(host: MainActivity, f: StoreFile, name: String) {
+    fun get(host: MainActivity, f: StoreFile, name: String, slug: String? = null) {
         if (f.sha in busy) return
         busy[f.sha] = 0f
         Thread {
@@ -90,16 +102,21 @@ class StoreState {
             }
             host.runOnUiThread {
                 busy.remove(f.sha)
-                if (b == null) host.band.say("$name could not be downloaded.", 6000) else { detail = null; host.enqueue(listOf(f.name to b), true) }
+                if (b == null) host.band.say("$name could not be downloaded.", 6000) else { slug?.let { had(host, it, f.libraryId) }; detail = null; host.enqueue(listOf((if (slug != null) "$name.face" else f.name) to b), true) }
             }
         }.start()
     }
 }
 
+/** Which library face a Community face became, so its tile can say "Added". */
+private fun hadAll(c: Context) = try { org.json.JSONObject(Prefs.str(c, "ombHad", "{}")) } catch (_: Exception) { org.json.JSONObject() }
+private fun had(c: Context, slug: String, id: String) = Prefs.set(c, "ombHad", hadAll(c).put(slug, id).toString())
+
 /** Loads the catalog while the Store is on screen: the last one at once, then a fresh one. */
 @Composable
 fun StoreLoader(s: StoreState) {
     val ctx = LocalContext.current
+    LaunchedEffect(s.attempt, s.dev) { s.community(ctx, s.dev.ifEmpty { "band10" }) }
     LaunchedEffect(s.attempt) {
         if (s.dev.isEmpty()) s.dev = "band10"
         if (s.catalog == null) s.catalog = withContext(Dispatchers.IO) { Store.last(ctx) }
@@ -157,7 +174,8 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     }
     val dev = cat.devices.firstOrNull { it.id == s.dev } ?: cat.devices.first()
     val here = cat.faces.filter { f -> f.files.any { it.dev == dev.id } }
-    val categories = here.map { it.category }.distinct()
+    val omb = Store.target(dev.id)?.let { s.community[it] }.orEmpty()
+    val categories = here.map { it.category }.distinct() + if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()
     val on = s.category.takeIf { it in categories }.orEmpty()
     val q = query.trim()
     val shown = here.filter { (on.isEmpty() || it.category == on) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
@@ -175,22 +193,34 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
             items(categories, key = { it }) { c -> Chip(selected = on == c, onClick = { s.category = if (on == c) "" else c }, label = c) }
         }
     }
-    if (shown.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
+    val theirs = omb.filter { f -> (on.isEmpty() || on == Store.COMMUNITY || f.tags.any { it.equals(on, true) }) && (q.isEmpty() || f.name.contains(q, true) || f.author.contains(q, true) || f.tags.any { it.contains(q, true) }) }
+    if (shown.isEmpty() && theirs.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
     fun tiles(l: List<StoreFace>) = items(l.chunked(3), key = { r -> "s" + r.joinToString { it.id } }) { row ->
         Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (f in row) Box(Modifier.weight(1f)) { Tile(f, dev, f.files.any { x -> x.dev == dev.id && band.faces.any { it.id == x.libraryId } }) { s.detail = f } }
+            for (f in row) Box(Modifier.weight(1f)) { Tile(f, dev, added(band, f, dev.id)) { s.detail = f } }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     val (wide, own) = if (dev.h >= dev.w * 1.7f) shown.partition { it.wide } else emptyList<StoreFace>() to shown
-    if (own.isNotEmpty() && wide.isNotEmpty()) item(key = "ownhead") { SectionHeader("Made for ${dev.name}") }
+    if (own.isNotEmpty() && (wide.isNotEmpty() || theirs.isNotEmpty())) item(key = "ownhead") { SectionHeader("Made for ${dev.name}") }
     tiles(own)
+    if (theirs.isNotEmpty()) {
+        item(key = "ombhead") { SectionHeader("From the OpenMemeBand Community") }
+        item(key = "ombnote") { Text("Shared by their makers in the OpenMemeBand Store. Each face names who made it.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
+        tiles(theirs)
+    } else if (s.ombFailed && on.isEmpty()) item(key = "ombfail") { Text("The OpenMemeBand faces can't be loaded right now.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 14.dp)) }
     if (wide.isNotEmpty()) {
         item(key = "widehead") { SectionHeader("Made for the Band Pro") }
         item(key = "widenote") { Text("Drawn for the Pro's wide screen. They run on your band too, but look squeezed there.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
         tiles(wide)
     }
     sites()
+}
+
+private fun added(band: Band, f: StoreFace, dev: String): Boolean {
+    if (f.slug == null) return f.files.any { x -> x.dev == dev && band.faces.any { it.id == x.libraryId } }
+    val id = hadAll(band.maker.context).optString(f.slug)
+    return id.isNotEmpty() && band.faces.any { it.id == id }
 }
 
 private fun LazyListScope.sites() {
@@ -227,7 +257,16 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
     val ctx = LocalContext.current
     var last by remember { mutableStateOf<StoreFace?>(null) }
     if (s.detail != null) last = s.detail
-    val f = last ?: return
+    val card = last ?: return
+    // a Community face tells its file and its text when it's opened
+    var full by remember { mutableStateOf<StoreFace?>(null) }
+    var broken by remember { mutableStateOf(false) }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(card.id, s.dev, again) {
+        full = null; broken = false
+        if (card.slug != null) try { full = withContext(Dispatchers.IO) { Store.ombDetail(card, s.dev) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; broken = true }
+    }
+    val f = full?.takeIf { it.id == card.id } ?: card
     val dev = s.catalog?.devices?.firstOrNull { it.id == s.dev } ?: return
     val files = f.files.filter { it.dev == dev.id }
     Solid {
@@ -244,15 +283,16 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
                     }
                 }
                 if (f.wide && dev.h >= dev.w * 1.7f) Text("Made for the Band Pro. On ${dev.name} it looks squeezed.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 12.dp))
-                Text(f.description, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter, vertical = 16.dp))
+                AnimatedContent(f.description, transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) }, label = "about") { t -> Text(t, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.TextGutter, vertical = 16.dp)) }
                 GroupCard {
+                    if (files.isEmpty()) ArrowPreference(title = if (broken) "Try Again" else "Loading…", summary = if (broken) "Their store can't be reached." else null, enabled = broken, onClick = { again++ }, cardListPosition = cardListPositionOf(0, 1))
                     files.forEachIndexed { i, x ->
                         val have = band.faces.any { it.id == x.libraryId }
                         val p = s.busy[x.sha]
                         ArrowPreference(
                             title = when { p != null -> "Downloading ${(p * 100).toInt()}%"; have -> "Open"; else -> "Get" },
                             summary = listOfNotNull(x.label, String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0)).joinToString(" · "),
-                            onClick = { if (have) { s.detail = null; band.open(x.libraryId); host.goHome++ } else s.get(host, x, f.name) },
+                            onClick = { if (have) { s.detail = null; band.open(x.libraryId); host.goHome++ } else s.get(host, x, f.name, f.slug) },
                             cardListPosition = cardListPositionOf(i, files.size),
                         )
                     }
