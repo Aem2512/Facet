@@ -1,5 +1,5 @@
 // Designs to start from.
-import { make } from "./parts.js";
+import { make, activity } from "./parts.js";
 
 const T = (id, name, about, fn) => ({ id, name, about, make: (P) => { P.name = name; fn(P, (type, o, night) => { const e = make(type, o); P.wake.push(e); if (night) P.aod.els.push({ id: e.id + "n", link: e.id, set: night }); return e; }); return P; } });
 
@@ -11,7 +11,8 @@ export const TEMPLATES = [
     a("bar", { src: "stepsPct", y: 402, w: 150, h: 10, corner: 5 }); a("icon", { icon: "steps", x: 66, y: 432, size: 22, c1: "#ff8d28" }); a("value", { src: "steps", x: 120, y: 432, size: 22 });
   }),
   T("rings", "Rings", "Time between three rings", (P, a) => {
-    for (const [src, size, c1, c2] of [["stepsPct", 190, "#ff375f", "#ff8fa3"], ["calPct", 156, "#a4ff3c", "#e4ff8a"], ["standPct", 122, "#22d3ee", "#a5f3fc"]]) a("ring", { src, size, thick: 14, c1, c2, gdir: "along", y: 260, track: 20 });
+    // the colours the band uses itself: calories red, steps green, standing blue
+    for (const [src, size] of [["calPct", 190], ["stepsPct", 156], ["standPct", 122]]) a("ring", { src, size, thick: 14, ...activity(src), y: 260, track: 20 });
     a("time", { size: 29, weight: 700, y: 260 }); a("date", { y: 98, size: 20, c1: "#c7ccd6" }); a("icon", { icon: "heart", x: 78, y: 424, size: 24, c1: "#ff375f" }); a("value", { src: "heart", x: 118, y: 424, size: 28 });
   }),
   T("round", "On the Edge", "Texts on the screen's own curve", (P, a) => {

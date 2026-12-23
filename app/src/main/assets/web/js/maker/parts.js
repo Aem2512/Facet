@@ -168,10 +168,25 @@ function band(g, r, w, a, s, round = true) {
   g.beginPath(); g.lineWidth = w; g.lineCap = round ? "round" : "butt"; g.arc(0, 0, r - w / 2, A, B, s < 0); g.stroke();
 }
 
+/** How many pictures a ring of this many pixels gets for a value from lo to hi, and the value each one starts at. */
+function steps(px, lo, hi) {
+  const n = hi - lo <= 60 ? Math.max(1, Math.round(hi - lo)) : Math.max(12, Math.min(50, Math.round(px / 5)));
+  return Array.from({ length: n + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / n - 1e-6)));
+}
+/** A ring as one picture for each step. The editor only draws the one it shows. */
+function ringList(env, src, values, draw, at) {
+  let now = 0; const V = Math.floor(env.sample(src)); values.forEach((v, i) => { if (v <= V) now = i; });
+  const t = trim(env.full ? values.map((_, i) => draw(i / (values.length - 1))) : [draw(now / (values.length - 1))]);
+  return { t: "list", src, values, frames: env.full ? t.frames : values.map(() => t.frames[0]), x: at + t.x, y: at + t.y };
+}
+
 // ------------------------------------------------------------------ the elements
 const TEXTY = { font: "google", size: 40, weight: 600, track: 0, italic: false, rot: 0, bend: 0 };
 const INKY = { c1: "#ffffff", grad: null, look: "fill", line: 2, lineC: null, inside: 0, glow: 0, glowC: null, op: 100 };
 
+/** The band's own colours for activity, calories red, steps green, standing blue: a straight gradient from a brighter tone. */
+const ACTIVITY = { calPct: ["#ff7a92", "#ff1f47"], stepsPct: ["#d4ff66", "#4dff1a"], standPct: ["#7df3ff", "#0ab4ff"] };
+export const activity = (src) => { const c = ACTIVITY[src]; return c ? { c1: c[0], grad: { t: "line", a: 180, x: 50, y: 50, s: [[c[0], 0], [c[1], 100]] } } : null; };
 /** What a setting (a row's k) with a new value changes in an element. */
 export function changed(e, k, v) {
   const G = e.grad;
@@ -206,6 +221,8 @@ export const TYPES = {
       if (e.layout === "h") return line(e, env, H());
       if (e.layout === "m") return line(e, env, M());
       if (e.layout === "s") return env.aod ? null : line(e, env, S());
+      const one = { h1: [H, 0], h2: [H, 1], m1: [M, 0], m2: [M, 1], s1: [S, 0], s2: [S, 1] }[e.layout];
+      if (one) return one[0] === S && env.aod ? null : line(e, env, [one[0]()[one[1]]]);
       if (e.layout === "stack") {
         const css = env.fonts.css(e, e.size), h = caps(css).h, step = h * (1 + (e.gap ?? 8) / 100), n = sec ? 3 : 2, w = measure(css).measureText("00").width, o = (i) => ({ dy: (i - (n - 1) / 2) * step, gb: [-w / 2, -((n - 1) / 2) * step - h / 2, w, (n - 1) * step + h] });
         return join(line(e, env, H(), o(0)), line(e, env, M(), o(1)), ...(sec ? [line(e, env, S(), o(2))] : []));
@@ -258,17 +275,14 @@ export const TYPES = {
       const cut = (v) => shape(S, S, q, (g) => { g.translate(m, m); if (n > 1) { const f = Math.abs(sw) >= 360 ? n : n - 1, one = (Math.abs(sw) - f * e.gap) / n; for (let i = 0; i < Math.round(v * n); i++) band(g, r, e.thick, e.start + Math.sign(sw) * i * (one + e.gap), Math.sign(sw) * one, e.round && one * r > 60); } else if (v > 0) band(g, r, e.thick, e.start, sw * v, e.round); });
       const sh = cut(1), parts = [], lo = k.pct ? 0 : k.min ?? 0, hi = k.pct ? 100 : k.max ?? 100;
       if (e.track > 0) parts.push({ t: "img", c: finish(sh, { ...e, along, op: ((e.op ?? 100) * e.track) / 100, glow: 0 }), x: -m, y: -m });
-      if (e.look && e.look !== "fill") {
-        // an outline has an end of its own at every value: one picture for each step. The editor only draws the one it shows.
-        const N = n > 1 ? n : Math.max(12, Math.min(50, Math.round((Math.abs(rad(sw)) * r) / 5))), values = Array.from({ length: N + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / N - 1e-6)));
-        const draw = (i) => finish(cut(i / N), { ...e, along }); let now = 0; const V = Math.floor(env.sample(k.src)); for (let i = 0; i <= N; i++) if (values[i] <= V) now = i;
-        const t = trim(env.full ? values.map((_, i) => draw(i)) : [draw(now)]);
-        parts.push({ t: "list", src: k.src, values, frames: env.full ? t.frames : values.map(() => t.frames[0]), x: -m + t.x, y: -m + t.y });
-        return { parts, box: [-r, -r, r, r] };
+      if (e.round || (e.look && e.look !== "fill")) {
+        // the band cuts its own rings off straight; round ends and outlines need a picture for every step
+        const values = n > 1 ? Array.from({ length: n + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / n - 1e-6))) : steps(Math.abs(rad(sw)) * r, lo, hi);
+        parts.push(ringList(env, k.src, values, (v) => finish(cut(v), { ...e, along }), -m)); return { parts, box: [-r, -r, r, r] };
       }
       const c = finish(sh, { ...e, along });
-      const full = Math.abs(sw) >= 360, lap = full ? 0 : Math.min((360 - Math.abs(sw)) / 2, (Math.asin(Math.min(1, e.thick / 2 / Math.max(1, r - e.thick / 2))) * 180) / Math.PI), g = Math.sign(sw);
-      parts.push({ t: "arc", src: k.src, c, min: lo, max: hi, px: m, py: m, from: Math.round((((e.start - g * lap) % 360) + 360) % 360 * 10), sweep: Math.round(g * Math.min(360, Math.abs(sw) + 2 * lap) * 10), r: Math.ceil(r) + 1, w: Math.ceil(e.thick) + 2, x: -m, y: -m });
+      const g = Math.sign(sw);
+      parts.push({ t: "arc", src: k.src, c, min: lo, max: hi, px: m, py: m, from: Math.round((((e.start % 360) + 360) % 360) * 10), sweep: Math.round(g * Math.abs(sw) * 10), r: Math.round(r - e.thick / 2), w: Math.ceil(e.thick) + 2, x: -m, y: -m });
       return { parts, box: [-r, -r, r, r] };
     } },
   bar: { n: "Bar", icon: "battery_h", d: { ...INKY, src: "battery", w: 140, h: 12, corner: 6, dir: "right", seg: 0, gap: 3, track: 18, rot: 0, c1: "#ff8d28" },
@@ -388,7 +402,7 @@ export const TYPES = {
         fg.drawImage(pic((g) => glyph(g, o.icon, 0, v ? -S * 0.19 : 0, S * (v ? 0.3 : 0.46)), { c1: v ? col : e.c1 }), 0, 0);
         if (ringy) fg.drawImage(pic((g) => band(g, m - 2, e.thick, 0, 360), { c1: col, op: e.track }), 0, 0);
         parts.push({ t: "img", c: face, x: 0, y: 0 });
-        if (ringy) parts.push({ t: "arc", src: a.src, c: pic((g) => band(g, m - 2, e.thick, 0, 360), { c1: col }), min: a.pct ? 0 : a.min ?? 0, max: a.pct ? 100 : a.max ?? 100, px: m, py: m, from: 0, sweep: 3600, r: m - 1, w: e.thick + 2, x: 0, y: 0 });
+        if (ringy) { const lo = a.pct ? 0 : a.min ?? 0, hi = a.pct ? 100 : a.max ?? 100; parts.push(ringList(env, a.src, steps(P2 * m, lo, hi), (v) => pic((g) => v > 0 && band(g, m - 2, e.thick, 0, 360 * v), { c1: col }), 0)); }
         if (v) { const n = TYPES.value.make({ ...TYPES.value.d, ...fe, src: o.val, unit: v.u === "°" ? "°" : "", unitSize: 90, align: "center" }, env); for (const p of n.parts) parts.push({ ...p, x: p.x + m, y: p.y + Math.round(S * 0.7) }); }
         return { key: `${e.id}:${o.id}`, name: o.id, code: o.code, icon: face, ring: ringC, parts };
       });
@@ -405,7 +419,7 @@ export const TYPES = {
 };
 
 /** Elements that make sense on the always-on screen by themselves. */
-export const onAod = (e) => !["bg", "image", "film", "spot", "tap"].includes(e.type) && !(e.type === "hand" && e.src === "second") && !(e.type === "time" && e.layout === "s") && !(SRC[e.src] || {}).sec && !(e.type === "dial" && e.spin === "second");
+export const onAod = (e) => !["bg", "image", "film", "spot", "tap"].includes(e.type) && !(e.type === "hand" && e.src === "second") && !(e.type === "time" && ["s", "s1", "s2"].includes(e.layout)) && !(SRC[e.src] || {}).sec && !(e.type === "dial" && e.spin === "second");
 export const canHollow = (t) => !["bg", "film", "spot", "tap"].includes(t);
 
 /** The name an element has in the list of layers. */
@@ -413,7 +427,7 @@ export function title(e) {
   if (e.name) return e.name;
   const s = SRC[e.src];
   switch (e.type) {
-    case "time": return { h: "Hours", m: "Minutes", s: "Seconds" }[e.layout] || "Time";
+    case "time": return { h: "Hours", m: "Minutes", s: "Seconds", h1: "Hour, 1st Digit", h2: "Hour, 2nd Digit", m1: "Minute, 1st Digit", m2: "Minute, 2nd Digit", s1: "Second, 1st Digit", s2: "Second, 2nd Digit" }[e.layout] || "Time";
     case "text": return `“${String(e.text || "").split("\n")[0].slice(0, 18)}”`;
     case "value": return s ? s.n : "Value";
     case "ring": case "bar": return `${s ? s.n : ""} ${TYPES[e.type].n}`.trim();
@@ -442,7 +456,7 @@ export function settings(e, env) {
   const font = [{ k: "font", t: "font", l: "Font" }, sl("size", "Size", 8, ty === "time" ? 240 : 160), f && f.w ? sl("weight", "Thickness", Math.round(f.w[0]), Math.round(f.w[1]), 10) : null, sl("track", "Letter Spacing", -20, 60, 1, "%"), sw("italic", "Slanted")];
   const srcs = (l) => pk("src", "Shows", l.map((k) => [k, SRC[k].n]));
   const c = [];
-  if (ty === "time") c.push(pk("layout", "Layout", [["line", "In a Row"], ["stack", "Stacked"], ["h", "Only Hours"], ["m", "Only Minutes"], ["s", "Only Seconds"]]), ["line", "stack", "h"].includes(e.layout) && [sw("h12", "12-Hour Clock"), sw("zero", "Zero in Front", "07 instead of 7")], ["line", "stack"].includes(e.layout) && sw("sec", "Seconds"), e.layout === "line" && [pk("sep", "Between", [[":", "Colon"], [".", "Dot"], ["·", "Middle Dot"], ["-", "Dash"], ["|", "Line"], [" ", "Space"]]), sw("blink", "Blinking")], e.layout === "stack" && sl("gap", "Space Between", -40, 100, 1, "%"));
+  if (ty === "time") c.push(pk("layout", "Layout", [["line", "In a Row"], ["stack", "Stacked"], ["h", "Only Hours"], ["m", "Only Minutes"], ["s", "Only Seconds"], ["h1", "Hour, 1st Digit"], ["h2", "Hour, 2nd Digit"], ["m1", "Minute, 1st Digit"], ["m2", "Minute, 2nd Digit"], ["s1", "Second, 1st Digit"], ["s2", "Second, 2nd Digit"]]), ["line", "stack", "h", "h1", "h2"].includes(e.layout) && [sw("h12", "12-Hour Clock"), sw("zero", "Zero in Front", "07 instead of 7")], ["line", "stack"].includes(e.layout) && sw("sec", "Seconds"), e.layout === "line" && [pk("sep", "Between", [[":", "Colon"], [".", "Dot"], ["·", "Middle Dot"], ["-", "Dash"], ["|", "Line"], [" ", "Space"]]), sw("blink", "Blinking")], e.layout === "stack" && sl("gap", "Space Between", -40, 100, 1, "%"));
   if (ty === "date") c.push(pk("fmt", "Format", [["W D M", "Tue 22 Dec"], ["W D", "Tue 22"], ["D M", "22 Dec"], ["M D", "Dec 22"], ["W", "Tue"], ["M", "Dec"], ["D", "22"], ["D.N", "22.12"], ["N/D", "12/22"], ["D.N.Y", "22.12.2026"], ["Y", "2026"]]), pk("lang", "Language", [...Object.entries(LANG).map(([k, v]) => [k, v.n]), ["own", "Your Words"]]), e.lang === "own" && [{ k: "ownD", t: "text", l: "Days, from Sunday, with commas" }, { k: "ownM", t: "text", l: "Months, with commas" }], sw("long", "Full Names"), pk("caps", "Letters", [["upper", "ALL CAPS"], ["title", "Normal"], ["lower", "small"]]), sw("zero", "Zero in Front"));
   if (ty === "ampm") c.push({ k: "am", t: "text", l: "Before noon" }, { k: "pm", t: "text", l: "After noon" });
   if (ty === "text") c.push({ k: "text", t: "text", l: "Text", many: true });

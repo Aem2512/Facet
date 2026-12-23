@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0-beta.6
+- Filled rings look on the band like they do here: full width and round ends. The band lit only half of their width and cut them off straight. Open a design with rings, save it again and install it.
+- Rings without round ends, and faces by others, are drawn here the way the band draws them.
+- Single digits: place each digit of the hour, minute or second where you like. Add "Single Digits", or pick a digit in a time's Layout.
+- Rings and bars for calories, steps and standing start in the band's own red, green and blue, with a straight gradient from a brighter tone.
+
 ## 1.3.0-beta.5
 - Store: a face with its own always-on screen shows it beside the normal one when you open it.
 - Hour and minute hands of the kind Xiaomi's own faces use are drawn now. They were missing.

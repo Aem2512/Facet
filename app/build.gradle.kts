@@ -16,8 +16,8 @@ android {
         applicationId = "com.facet.band"
         minSdk = 31
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.3.0-beta.5"
+        versionCode = 10
+        versionName = "1.3.0-beta.6"
     }
     buildTypes {
         release {

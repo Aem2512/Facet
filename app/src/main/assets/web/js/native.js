@@ -156,12 +156,12 @@ export class NativeScreen {
         const cx = x + w.px, cy = y + w.py, r = w.radius;
         if (q > 0) {
           const a0 = ((w.from / 10 - 90) * Math.PI) / 180, a1 = a0 + ((w.sweep / 10) * v * Math.PI) / 180;
-          g.save(); g.beginPath(); g.lineWidth = w.width; g.lineCap = "round";
+          g.save(); g.beginPath(); g.lineWidth = w.width; g.lineCap = "butt";      // as on a real Band 11: straight ends, and the radius is the middle of the line
           let paint = "#fff";
           if (c) { const p = g.createPattern(c, "no-repeat"); p.setTransform(new DOMMatrix().translate(x, y)); paint = p; }
-          g.strokeStyle = paint; g.arc(cx, cy, Math.max(1, r - w.width / 2), a0, a1, w.sweep < 0); g.stroke(); g.restore();
+          g.strokeStyle = paint; g.arc(cx, cy, Math.max(1, r), a0, a1, w.sweep < 0); g.stroke(); g.restore();
         }
-        return [cx - r, cy - r, 2 * r, 2 * r];
+        const R = r + w.width / 2; return [cx - R, cy - R, 2 * R, 2 * R];
       } };
     }
     return null;

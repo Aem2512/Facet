@@ -55,6 +55,9 @@ elif part == "maker":
     for x in range(545, 640, 12): sh("shell", "input", "motionevent", "MOVE", str(x), "1000")
     shot("fine", 0.05); sh("shell", "input", "motionevent", "UP", "640", "1000"); shot("fine_done", 1.5)
     tap("Place"); shot("place", 3); tap("Always-On", last=True); shot("night_tab", 3); tap("More"); shot("more", 3); back()
+elif part == "digits":
+    tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Empty"); time.sleep(8); tap("Single Digits"); shot("digits", 5); tap("Layers"); shot("layers", 3); tap("Hour, 1st Digit"); shot("one", 4); tap("Left", hold=True); shot("moved", 2); tap("All Parts"); time.sleep(1); tap("Add"); time.sleep(1)
+    swipe(360, 1400, 360, 700, 500); time.sleep(2); tap("Calorie Ring"); shot("ring", 5); tap("Save"); time.sleep(3); tap("Save", last=True); shot("built", 14)
 elif part == "maker2":
     tab(1); time.sleep(3); tap("Make"); time.sleep(14); tap("Bold"); time.sleep(8)
     swipe(360, 1400, 360, 1000, 400); shot("add_scrolled", 2); tap("Text"); shot("text", 4); at(0.33, 0.615); shot("rename", 3); tap("Cancel"); time.sleep(2)

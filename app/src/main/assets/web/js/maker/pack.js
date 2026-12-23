@@ -122,7 +122,7 @@ export function packFace({ id, title, preview, screens }) {
         return widget(o.u32(p.unit ? image(p.unit) : 0).done());
       }
       case "list": {
-        const o = src(new Bytes(), p.src).u8(0).u8(0x20).u16(0).u16(1000).u32(p.frames[0].z ? rec(KIND.LIST, indexedRecord(p.frames)) : list(p.frames)).u32(0x200);
+        const o = src(new Bytes(), p.src).u8(0).u8(0x20).u16(0).u16(1000).u32(p.frames[0].z ? once("z" + p.frames.key, KIND.LIST, () => indexedRecord(p.frames)) : list(p.frames)).u32(0x200);
         for (const v of p.values) o.i32(v);
         return widget(o.done());
       }

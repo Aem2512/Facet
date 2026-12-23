@@ -3,7 +3,7 @@
 import { KIND, parseFace, deviceFor } from "../face.js";
 import { NativeScreen } from "../native.js";
 import { Fonts, canvas, crop, inked, rgb } from "./raster.js";
-import { TYPES, SRC, OPEN, settings, setIcons, icons, make, modern, changed, title, iconOf, onAod, canHollow } from "./parts.js";
+import { TYPES, SRC, OPEN, settings, setIcons, icons, make, modern, changed, activity, title, iconOf, onAod, canHollow } from "./parts.js";
 import { packFace } from "./pack.js";
 import { lighten, indexed } from "./light.js";
 import { TEMPLATES } from "./templates.js";
@@ -182,7 +182,8 @@ export class Maker {
 
   // ------------------------------------------------------------------ drawing
   draw1(e, aod, q) {
-    const { x, y, id, name, hidden, lock, link, set, g, nl, ...look } = e, now = SRC[e.src] ? this.sim.source(SRC[e.src].src) : 0, val = e.type === "value" ? String(now).length : e.type === "ring" && e.look !== "fill" ? (this.full ? "all" : now) : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
+    const { x, y, id, name, hidden, lock, link, set, g, nl, ...look } = e, now = SRC[e.src] ? this.sim.source(SRC[e.src].src) : 0, val = e.type === "value" ? String(now).length : e.type === "ring" ? (this.full ? "all" : now)
+      : e.type === "spot" ? (this.full ? "all" : (e.opts || []).map((o) => { const k = OPEN.find((x) => x.id === o); return k ? [k.arc, k.val].map((a) => (SRC[a] ? this.sim.source(SRC[a].src) : "")).join() : ""; }).join()) : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
     let c = this.cache.get(k);
     if (!c || c.key !== key) {
       let r = null, bad = null; try { r = TYPES[e.type].make(e, this.env(aod, q)); } catch (x) { console.error(x); bad = x; }
@@ -391,9 +392,15 @@ export class Maker {
   }
   add(what) {
     this.gid = null;
+    if (what === "split") {                                              // the four digits of the time, each a part of its own
+      this.commit(); const l = this.state === "wake" ? this.P.wake : this.P.aod.els, s = Math.round(this.W * 0.56), dx = Math.round(s * 0.33), dy = Math.round(s * 0.42);
+      for (const [layout, i, j] of [["h1", -1, -1], ["h2", 1, -1], ["m1", -1, 1], ["m2", 1, 1]]) l.push(make("time", { layout, size: s, weight: 700, x: Math.round(this.W / 2) + i * dx, y: Math.round(this.H / 2) + j * dy }));
+      this.sel = null; this.sync(); this.need().then(() => { this.refresh(); this.tell(true); this.save(); }); return;
+    }
     const [type, a, b] = what.split(":"); if (!TYPES[type]) return;
     this.commit(); const o = { x: Math.round(this.W / 2), y: Math.round(this.H / 2) };
     if (a && "src" in TYPES[type].d) o.src = a; if (type === "icon" && a) o.icon = a; if (type === "value" && SRC[a]) o.unit = SRC[a].u || ""; if (type === "shape" && a) o.kind = a;
+    if (type === "ring" || type === "bar") Object.assign(o, activity(a));      // the band's own colours
     if (type === "dial" && a) { o.spin = a; o.nums = a === "hour" ? "12" : "60"; o.dia = 300; o.x = 0; o.upright = false; } if (type === "hand") { if (a === "hour") { o.len = 58; o.wid = 10; } if (a === "second") { o.len = 96; o.wid = 3; o.tail = 24; o.hub = 10; o.c1 = "#ff8d28"; } }
     if (type === "tap" && a) o.opts = [a]; if (type === "time" && a) o.layout = a; if (b) Object.assign(o, JSON.parse(b));
     const e = make(type, o), l = this.state === "wake" ? this.P.wake : this.P.aod.els;
@@ -497,6 +504,12 @@ export class Maker {
   async finish() {
     const P = this.P, checks = this.check();
     const im = (c) => (c.im = c.im && c.im.v === c.width * 1e4 + c.height ? c.im : { v: c.width * 1e4 + c.height, w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
+    // many large pictures for one value, like the steps of a ring: one byte a pixel is enough for their few colours. Rings that look the same share theirs.
+    const shared = new Map(), few = (l) => {
+      const r = l.map((c) => ({ w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data })); let h = 2166136261, h2 = 5381;
+      for (const f of r) { const d = f.rgba; for (let i = 0; i < d.length; i++) { h = Math.imul(h ^ d[i], 16777619); h2 = (Math.imul(h2, 33) + d[i]) | 0; } }
+      const k = `${l.length}:${r[0].w}x${r[0].h}:${h >>> 0}:${h2 >>> 0}`; if (!shared.has(k)) { const z = indexed(r); if (z) z.key = k; shared.set(k, z); } return shared.get(k);
+    };
     const out = (p) => {
       if (p.t === "hand") {
         // a real Band 11 turns a hand around the middle of its picture, whatever point the face names: so both are the same here
@@ -505,6 +518,7 @@ export class Maker {
       }
       if (p.t === "img") return { t: "img", x: p.x, y: p.y, im: im(p.c) };
       if (p.t === "slot") return { t: "slot", x: p.x, y: p.y, options: p.options.map((o) => ({ ...o, icon: im(o.icon), ring: im(o.ring), parts: o.parts.map(out) })) };
+      if (p.t === "list" && p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4) { const z = few(p.frames); if (z) return { ...p, frames: z }; }
       const q = { ...p }; if (p.c) q.im = im(p.c); if (p.frames) q.frames = p.frames.map(im); if (p.unit) q.unit = im(p.unit); return q;
     };
     const screens = [], W = this.W, H = this.H, heavy = new Map(), rest = () => new Promise((r) => setTimeout(r)), raw = (c) => ({ w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
@@ -523,8 +537,6 @@ export class Maker {
           }
           continue;
         }
-        // many large pictures for one value, like the steps of a ring: one byte a pixel is enough for their few colours
-        if (p.t === "list" && area >= 6e4) { const z = indexed(p.frames.map(raw)); if (z) { l.push({ ...p, frames: z }); continue; } }
         if (p.t !== "img") { l.push(out(p)); continue; }
         // only the part of a fixed picture that is on the screen and not empty
         const k = inked(p.c); if (!k) continue;
