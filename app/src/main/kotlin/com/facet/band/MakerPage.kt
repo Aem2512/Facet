@@ -1,7 +1,6 @@
 package com.facet.band
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.lazy.LazyListState
 import io.github.suqi8.coui.kmp.basic.InfiniteProgressIndicator
@@ -313,9 +312,9 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
             val e = s?.sel
             var angle by remember { mutableIntStateOf(0) }
             if (e != null) angle = e.rot
-            AnimatedVisibility(e != null && !e.lock, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp)) { MovePad { x, y -> m.act("by", "$x,$y") } }
-            AnimatedVisibility(e != null && !e.lock && e.turn, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp)) { TurnPad(angle) { m.act("turn", "$it") } }
-            AnimatedVisibility(m.problem != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(220)), modifier = Modifier.align(Alignment.TopCenter)) {
+            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 10.dp)) { MovePad { x, y -> m.act("by", "$x,$y") } }
+            androidx.compose.animation.AnimatedVisibility(e != null && !e.lock && e.turn, enter = fadeIn(tween(200)), exit = fadeOut(tween(160)), modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 10.dp)) { TurnPad(angle) { m.act("turn", "$it") } }
+            androidx.compose.animation.AnimatedVisibility(m.problem != null, enter = fadeIn(tween(220)), exit = fadeOut(tween(220)), modifier = Modifier.align(Alignment.TopCenter)) {
                 var last by remember { mutableStateOf("") }
                 m.problem?.let { last = it }
                 Text(last, fontSize = 13.sp, textAlign = TextAlign.Center, color = Color.White, modifier = Modifier.padding(16.dp).background(Color(0xE6C23B30), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp))

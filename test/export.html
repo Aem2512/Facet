@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>export</title><canvas id="m" style="position:fixed;left:-900px;width:400px;height:800px"></canvas><script src="/vendor/wasmoon.js"></script><script type="module">
+// builds the designs as faces for the Store and pictures of faces (?d=folder), and posts them to a local saver
+import { Sim } from "/js/sim.js"; import { Maker } from "/js/maker/maker.js"; import { TEMPLATES } from "/js/maker/templates.js";
+const save = (n, b) => fetch("http://127.0.0.1:8792/" + n, { method: "POST", body: b }), png = (c) => new Promise((r) => c.toBlob(r)), names = { bold: "Facet Bold", rings: "Facet Rings", round: "Facet Edge", turn: "Facet Dials", neon: "Facet Neon", info: "Facet Info", pixel: "Facet 8-Bit" };
+const sim = new Sim(() => {}), mk = new Maker({ post: () => {}, sim, el: document.getElementById("m"), base: location.origin + "/" }); await mk.boot; let k = 0;
+for (const t of TEMPLATES) if (names[t.id]) { k++; for (const dev of ["band11", "band9"]) { const P = mk.fresh(t.id, dev, names[t.id]); P.face = `1676410${dev === "band9" ? 9 : 1}0${k}`; await mk.open(P); const r = await mk.build(); await save(`facet-${t.id}_${dev === "band9" ? "band9" : "band10"}.bin`, r.bytes); if (dev === "band11") await save(`facet-${t.id}.png`, await png(mk.still("wake"))); } }
+const d = new URLSearchParams(location.search).get("d"); if (d) for (const f of await (await fetch("/list?" + d)).json()) { const s = new Sim(() => {}); s.setTime({ y: 2026, mo: 12, d: 22, h: 10, m: 9, s: 36 }); s.speed = 0; s.setNow(s.simBase); const go = await s.open(await (await fetch("/faces/" + f)).arrayBuffer(), f); go(); let T = performance.now(); for (let i = 0; i < 60; i++) { s.frame((T += 16.7)); if (i % 20 === 19) await new Promise((r) => setTimeout(r)); } await save(f.split("/").pop().replace(/\.\w+$/, "") + ".png", await png(s.canvas)); }
+document.title = "done";
+</script>
