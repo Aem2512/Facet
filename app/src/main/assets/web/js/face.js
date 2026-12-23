@@ -23,7 +23,9 @@ export function deviceFor(w, h) {
     "172x320": ["Smart Band 8 Active", 172, 320, 30], "194x368": ["Redmi Band Pro", 194, 368, 20],
     "280x456": ["Smart Band 7 Pro", 280, 456, 48], "320x360": ["Redmi Watch 2", 320, 360, 60],
   };
-  const d = T[k];
+  let d = T[k];
+  // some makers put a smaller preview in: the same shape as a known screen, only shrunk
+  if (!d && w > 0 && h > 0) d = Object.values(T).find(([, W, H]) => w < W && W !== H && Math.abs(w * H - h * W) <= Math.max(W, H));
   if (d) return { name: d[0], w: d[1], h: d[2], r: d[3], exact: true };
   if (w > 40 && h > 40 && w <= 600 && h <= 600)
     return { name: w === h ? "Round watch" : "Watch", w, h, r: w === h ? w / 2 : Math.min(w, h) * 0.2, exact: false };
