@@ -753,6 +753,7 @@ function __topic(name, x, y, z)
   for _, s in ipairs(topics) do
     if not s.dead and s.name == name and s.cb then
       local v = { timestamp = floor(host.now() * 1e6), x = x, y = y, z = z, light = x }
+      v[1] = v                                                               -- the band hands over a list of readings; some scripts read the first, some the table itself
       if s.plain then safe(s.cb, v) else safe(s.cb, name, 0, v) end
     end
   end

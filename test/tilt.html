@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>tilt</title><style>body{background:#444;margin:6px;color:#fff;font:12px sans-serif}div{display:inline-block;margin:3px;text-align:center}canvas{height:360px;border-radius:73px;display:block;background:#000}</style><script src="/vendor/wasmoon.js"></script><script type="module">
+// ?f=folder/face.bin: a face that reads the motion sensor, held still and tilted; window.out says what the script logged and how long a frame took
+import { Sim } from "/js/sim.js";
+const q = new URLSearchParams(location.search), out = (window.out = { log: [], ms: {} }), nap = () => new Promise((r) => setTimeout(r));
+const s = new Sim((m) => { if (m.type === "log") out.log.push(m.level + " " + m.msg); });
+const [H, M] = (q.get("t") || "10:09").split(":").map(Number); s.setTime({ y: 2026, mo: 12, d: 22, h: H, m: M, s: 6 }); s.speed = 0; s.setNow(s.simBase);
+const go = await s.open(await (await fetch("/faces/" + q.get("f"))).arrayBuffer(), "tilt"); go();
+let T = performance.now(); const G = 9.81;
+const run = async (n, up) => { let t0 = performance.now(); for (let i = 0; i < n; i++) { if (up && s.lua) s.lua.topic("sensor_accel", up[0] * G, up[1] * G, up[2] * G); s.frame((T += 16.7)); if (i % 20 === 19) await nap(); } return (performance.now() - t0) / n; };
+const snap = (name) => { const d = document.createElement("div"), c = document.createElement("canvas"); c.width = s.canvas.width; c.height = s.canvas.height; c.getContext("2d").drawImage(s.canvas, 0, 0); d.append(c, name); document.body.append(d); };
+const tap = async () => { s.pointer("down", 100, 260); await run(4, U); s.pointer("up", 100, 260); };
+const unit = (x, y) => [x, y, Math.sqrt(1 - x * x - y * y)], U = unit(0, 0.5);
+await run(120, U); out.ms.still = await run(120, U); snap("still");
+for (const [n, x, y] of [["right down", -0.45, 0.5], ["left down", 0.45, 0.5], ["top up", 0, 0.85], ["top down", 0, 0.05]]) { await run(400, U); out.ms[n] = await run(22, unit(x, y)); snap(n); }
+await run(400, U);
+for (const n of ["2 copies", "1 copy", "none"]) { await tap(); await run(40, U); await run(22, unit(-0.45, 0.5)); snap(n); await run(300, U); }
+await tap(); await run(60, U); s.setState("AOD"); await run(40); snap("always-on"); s.setState("ON"); for (const k of [6, 10, 16]) { await run(k, U); snap("wake"); }
+document.title = "done";
+</script>
