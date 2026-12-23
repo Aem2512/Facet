@@ -137,8 +137,9 @@ object Store {
             )
         }
     }
-    /** AstroBox's own link to a face, which opens its app (its README, "Get it on AstroBox"). */
-    fun abApp(f: LinkFace): Uri = Uri.parse("https://astrobox.online/open").buildUpon().appendQueryParameter("source", "res").appendQueryParameter("res", f.original).appendQueryParameter("provider", "official").build()
+    /** AstroBox's own link to a face, which opens its app (docs: open-resource; the "abox.run" link of each face's repository). */
+    fun abApp(f: LinkFace): Uri = Uri.parse("https://astrobox.online/open").buildUpon().appendQueryParameter("source", "resv2").appendQueryParameter("id", f.id.removePrefix("ab-")).appendQueryParameter("provider", "OfficialV2").build()
+    val AB_GET: Uri = Uri.parse("https://astrobox.online/en/downloads/")
     fun abLast(c: Context): List<LinkFace> = try { abParse(abSaved(c).readText()) } catch (_: Exception) { emptyList() }
     fun abFetch(c: Context): List<LinkFace> {
         val text = String(get(BASE + "astrobox.json", 2L * 1024 * 1024), Charsets.UTF_8)

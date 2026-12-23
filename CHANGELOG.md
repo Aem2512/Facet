@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0-beta.10
+- AstroBox page: "Open in AstroBox" uses AstroBox's current kind of link, and there is a way to their English download page if you don't have the app.
+
 ## 1.3.0-beta.9
 - AstroBox page: every face shows its maker's own preview picture, and more of them when you open it. They load from the maker's page on GitHub; Facet keeps no copies online.
 

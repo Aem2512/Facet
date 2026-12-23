@@ -374,8 +374,9 @@ fun LinkDetail(s: StoreState) {
                 if (f.partial) Text("Facet can't show all of this face yet.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 10.dp))
                 Spacer(Modifier.height(18.dp))
                 GroupCard {
-                    ArrowPreference(title = if (f.locked) "Open in AstroBox" else "Get It on GitHub", summary = if (f.locked) "Needs their app" else String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0), onClick = { web(ctx, if (f.locked) Store.abApp(f) else Uri.parse(x.url)) }, cardListPosition = cardListPositionOf(0, 2))
-                    ArrowPreference(title = "Made By", statusText = listOfNotNull(f.maker, f.makerOwn?.takeIf { it != f.maker }).joinToString(" · "), onClick = { web(ctx, Uri.parse(f.page)) }, cardListPosition = cardListPositionOf(1, 2))
+                    ArrowPreference(title = if (f.locked) "Open in AstroBox" else "Get It on GitHub", summary = if (f.locked) "If you have their app" else String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0), onClick = { web(ctx, if (f.locked) Store.abApp(f) else Uri.parse(x.url)) }, cardListPosition = cardListPositionOf(0, if (f.locked) 3 else 2))
+                    if (f.locked) ArrowPreference(title = "Get the AstroBox App", summary = "Free, from their English page", onClick = { web(ctx, Store.AB_GET) }, cardListPosition = cardListPositionOf(1, 3))
+                    ArrowPreference(title = "Made By", statusText = listOfNotNull(f.maker, f.makerOwn?.takeIf { it != f.maker }).joinToString(" · "), onClick = { web(ctx, Uri.parse(f.page)) }, cardListPosition = if (f.locked) cardListPositionOf(2, 3) else cardListPositionOf(1, 2))
                 }
                 Text(
                     if (f.locked) "This face is locked for AstroBox's app, so Facet can't open or install it." else "On the page, tap View raw or the download symbol. Then open the file with Facet, or add it with +.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary,
