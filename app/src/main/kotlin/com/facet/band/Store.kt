@@ -27,11 +27,11 @@ class StoreFace(
     val tags: List<String> = emptyList(),
     val wide: Boolean = false,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
 )
-/** A free face from AstroBox: only a link to the file in its maker's own repository. */
+/** A free face from AstroBox: a link to the file, and the maker's preview pictures, both in the maker's own repository. */
 class LinkFile(val dev: String, val url: String, val size: Long)
 class LinkFace(
     val id: String, val name: String, val original: String, val maker: String, val makerOwn: String?, val kind: String, val about: String,
-    val page: String, val partial: Boolean, val locked: Boolean, val files: List<LinkFile>,
+    val page: String, val pics: List<String>, val partial: Boolean, val locked: Boolean, val files: List<LinkFile>,
 )
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
@@ -44,7 +44,7 @@ class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 object Store {
     private const val BASE = "https://raw.githubusercontent.com/Aem2512/Facet/main/store/"
     private val HOSTS = setOf("raw.githubusercontent.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "store.omb.touchtech.club")
-    private val pics = LruCache<String, Bitmap>(160)
+    private val pics = object : LruCache<String, Bitmap>(96 * 1024) { override fun sizeOf(k: String, b: Bitmap) = b.allocationByteCount / 1024 + 1 }   // in KB
 
     private fun saved(c: Context) = File(c.filesDir, "store.json")
 
@@ -129,9 +129,10 @@ object Store {
             val commit = x.getString("commit")
             if (!repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+")) || !commit.matches(Regex("[0-9a-f]{40}"))) return@mapNotNull null
             val f = x.getJSONArray("files")
+            val p = x.optJSONArray("pics") ?: JSONArray()
             LinkFace(
                 x.getString("id"), x.getString("name"), x.optString("original"), x.getString("maker"), x.optString("maker_own").ifEmpty { null }, x.getString("kind"), x.getString("about"),
-                "https://github.com/$repo", x.optBoolean("partial"), x.optBoolean("locked"),
+                "https://github.com/$repo", (0 until p.length()).map { "https://raw.githubusercontent.com/$repo/$commit/" + Uri.encode(p.getString(it), "/") }, x.optBoolean("partial"), x.optBoolean("locked"),
                 (0 until f.length()).map { f.getJSONObject(it) }.map { LinkFile(it.getString("dev"), "https://github.com/$repo/blob/$commit/" + Uri.encode(it.getString("path"), "/"), it.getLong("size")) },
             )
         }
@@ -146,19 +147,29 @@ object Store {
         return l
     }
 
-    fun cachedPicture(path: String): Bitmap? = pics.get(path)
+    fun cachedPicture(path: String, wide: Int = 0): Bitmap? = pics.get("$path#$wide")
 
-    fun picture(c: Context, path: String): Bitmap? {
-        pics.get(path)?.let { return it }
+    /** A picture of the Store, made smaller while it is read if it is far wider than needed. */
+    fun picture(c: Context, path: String, wide: Int = 0): Bitmap? {
+        val key = "$path#$wide"
+        pics.get(key)?.let { return it }
         return try {
-            val f = File(File(c.cacheDir, "store").apply { mkdirs() }, path.filter { it.isLetterOrDigit() || it in "._-" })
+            val f = File(File(c.cacheDir, "store").apply { mkdirs() }, path.filter { it.isLetterOrDigit() || it in "._-" }.let { n -> if (n.length < 120) n else MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).joinToString("") { "%02x".format(it) } })
             if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 7L * 86400_000) {
-                val b = get(if (path.startsWith("https://")) path else BASE + path, 2L * 1024 * 1024)
+                val b = get(if (path.startsWith("https://")) path else BASE + path, 3L * 1024 * 1024)
                 val tmp = File(f.path + ".tmp" + Thread.currentThread().id)
                 tmp.writeBytes(b)
                 tmp.renameTo(f)
             }
-            BitmapFactory.decodeFile(f.path)?.also { pics.put(path, it) }
+            val o = BitmapFactory.Options()
+            if (wide > 0) {
+                o.inJustDecodeBounds = true
+                BitmapFactory.decodeFile(f.path, o)
+                o.inJustDecodeBounds = false
+                o.inSampleSize = 1
+                while (o.outWidth / (o.inSampleSize * 2) >= wide) o.inSampleSize *= 2
+            }
+            BitmapFactory.decodeFile(f.path, o)?.also { pics.put(key, it) }
         } catch (_: Exception) {
             null
         }

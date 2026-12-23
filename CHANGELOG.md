@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0-beta.9
+- AstroBox page: every face shows its maker's own preview picture, and more of them when you open it. They load from the maker's page on GitHub; Facet keeps no copies online.
+
 ## 1.3.0-beta.8
 - AstroBox page in the Store: free faces from makers in the AstroBox community, with English names and descriptions. Each one links to its file on the maker's own GitHub page; open it with Facet from there. Free faces that are locked for AstroBox's own app are listed too and open there.
 - Many more faces look complete: grouped and turned digits, hours that stayed at 00, always-on screens that were missing, and faces with an unusual preview size.

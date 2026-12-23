@@ -228,12 +228,15 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     }
     if (links.isNotEmpty()) {
         item(key = "abhead") { SectionHeader("Free Faces from AstroBox") }
-        item(key = "abnote") { Text("Shared for free by their makers, mostly in China. Each one links to its maker.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
+        item(key = "abnote") { Text("Shared for free by their makers, mostly in China. Pictures and links come from the makers' own pages.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
         for ((kind, l) in links.sortedBy { it.locked }.groupBy { if (it.locked) "Only with the AstroBox App" else it.kind }) {
             item(key = "abk$kind") { SectionHeader(kind) }
             if (l[0].locked) item(key = "ablock") { Text("Free too, but locked by their makers for AstroBox's own app. You get and install them there.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
-            item(key = "ab$kind") {
-                GroupCard { l.forEachIndexed { i, f -> ArrowPreference(title = f.name, summary = "${f.about}\nBy ${f.maker}", onClick = { s.link = f }, cardListPosition = cardListPositionOf(i, l.size)) } }
+            items(l.chunked(2), key = { r -> "ab" + r.joinToString { it.id } }) { row ->
+                Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (f in row) Box(Modifier.weight(1f)) { LinkTile(f) { s.link = f } }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -329,6 +332,29 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
     }
 }
 
+/** A maker's own preview picture, straight from the maker's page. */
+@Composable
+private fun MakersPicture(url: String?, wide: Int, modifier: Modifier, whole: Boolean = false) {
+    val ctx = LocalContext.current
+    val pic by produceState(url?.let { Store.cachedPicture(it, wide) }?.asImageBitmap(), url) {
+        if (value == null && url != null) value = withContext(Dispatchers.IO) { Store.picture(ctx, url, wide) }?.asImageBitmap()
+    }
+    Box(modifier.background(Color.Black)) {
+        AnimatedContent(pic, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "maker") { p ->
+            if (p != null) Image(p, contentDescription = null, contentScale = if (whole) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize()) else Spacer(Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun LinkTile(f: LinkFace, open: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(COUITheme.colorScheme.surfaceContainer).clickable(onClick = open).padding(bottom = 12.dp)) {
+        MakersPicture(f.pics.firstOrNull(), 480, Modifier.fillMaxWidth().aspectRatio(1.5f))
+        Text(f.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp).padding(top = 10.dp))
+        Text(f.maker, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = 14.dp))
+    }
+}
+
 /** A free face from AstroBox: what it is, who made it, and the way to its file. */
 @Composable
 fun LinkDetail(s: StoreState) {
@@ -340,7 +366,10 @@ fun LinkDetail(s: StoreState) {
     Solid {
         GreySheet(show = s.link != null, title = f.name, onDismissRequest = { s.link = null }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(f.about, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 6.dp))
+                LazyRow(Modifier.fillMaxWidth().height(210.dp), contentPadding = PaddingValues(horizontal = PageDefaults.CardGutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(f.pics, key = { it }) { p -> MakersPicture(p, 900, Modifier.fillParentMaxWidth(if (f.pics.size > 1) 0.92f else 1f).height(210.dp).clip(RoundedCornerShape(20.dp)), whole = p != f.pics[0]) }
+                }
+                Text(f.about, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 16.dp))
                 if (f.original != f.name) Text(f.original, fontSize = 13.sp, textAlign = TextAlign.Center, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 6.dp))
                 if (f.partial) Text("Facet can't show all of this face yet.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 10.dp))
                 Spacer(Modifier.height(18.dp))
