@@ -39,6 +39,7 @@ for o in json.load(open(own, encoding="utf-8")):
     out.append(dict(id=o["id"], name=o["name"], author=o.get("author", "Emre"), author_url=o.get("author_url", "https://github.com/Aem2512"), license=o.get("license", "GPL-3.0"),
                     source=o.get("source", "https://github.com/Aem2512/ZoomDial"), category=o["category"], description=o["description"],
                     pic=webp(Image.open(o["pic"]), o["id"] + ".webp", 212),
+                    **({"pic_aod": webp(Image.open(o["pic_aod"]), o["id"] + "_aod.webp", 212)} if o.get("pic_aod") else {}),      # only for its own always-on screen
                     files=[entry_file(f["path"], f.get("dev", "band10"), f["url"], f.get("label")) for f in o["files"]]))
 for o in json.load(open(own, encoding="utf-8")):
     for f in o["files"]:

@@ -21,7 +21,7 @@ class StoreFile(val dev: String, val url: String, val size: Long, val sha: Strin
 }
 class StoreFace(
     val id: String, val name: String, val author: String, val authorUrl: String, val license: String, val source: String,
-    val category: String, val description: String, val pic: String, val picPro: String?, val files: List<StoreFile>,
+    val category: String, val description: String, val pic: String, val picPro: String?, val picAod: String?, val files: List<StoreFile>,
     val wide: Boolean,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
 )
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
@@ -57,7 +57,7 @@ object Store {
                 val a = x.getJSONArray("files")
                 StoreFace(
                     x.getString("id"), x.getString("name"), x.optString("author"), x.optString("author_url"), x.optString("license"), x.optString("source"),
-                    x.optString("category"), x.optString("description"), x.getString("pic"), x.optString("pic_pro").ifEmpty { null },
+                    x.optString("category"), x.optString("description"), x.getString("pic"), x.optString("pic_pro").ifEmpty { null }, x.optString("pic_aod").ifEmpty { null },
                     (0 until a.length()).map { a.getJSONObject(it) }.map { StoreFile(it.getString("dev"), it.getString("url"), it.getLong("size"), it.getString("sha256"), it.optString("label").ifEmpty { null }) },
                     x.optString("made_for") == "pro",
                 )

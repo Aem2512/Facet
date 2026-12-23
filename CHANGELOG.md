@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0-beta.5
+- Store: a face with its own always-on screen shows it beside the normal one when you open it.
+- Hour and minute hands of the kind Xiaomi's own faces use are drawn now. They were missing.
+
 ## 1.3.0-beta.4
 - The face maker has a new screen. Every tab and setting has its own symbol, and the panel follows your finger and is grey like the rest of the app.
 - Parts move only after you tapped them. On the right of the band are four arrows and a knob for exact moves, on the left two arrows that turn.

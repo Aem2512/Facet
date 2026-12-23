@@ -125,11 +125,11 @@ private fun shape(d: StoreDevice) = GenericShape { z, _ ->
 }
 
 @Composable
-private fun Preview(f: StoreFace, on: StoreDevice, modifier: Modifier) {
+private fun Preview(f: StoreFace, on: StoreDevice, modifier: Modifier, aod: Boolean = false) {
     // a face for the wide screen is shown on one, whatever band is chosen
     val d = if (f.wide && on.h >= on.w * 1.7f) WIDE else on
     val ctx = LocalContext.current
-    val path = if (d.h < d.w * 1.7f) f.picPro ?: f.pic else f.pic
+    val path = if (aod && f.picAod != null) f.picAod else if (d.h < d.w * 1.7f) f.picPro ?: f.pic else f.pic
     val pic by produceState(Store.cachedPicture(path)?.asImageBitmap(), path) {
         if (value == null) value = withContext(Dispatchers.IO) { Store.picture(ctx, path) }?.asImageBitmap()
     }
@@ -233,7 +233,16 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
     Solid {
         GreySheet(show = s.detail != null, title = f.name, onDismissRequest = { s.detail = null }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Preview(f, dev, Modifier.height(270.dp))
+                // a face with its own always-on screen shows both, side by side
+                if (f.picAod == null) Preview(f, dev, Modifier.height(270.dp)) else Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                    for (aod in listOf(false, true)) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Preview(f, dev, Modifier.height(270.dp), aod)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Symbol(if (aod) "night" else "towake", size = 15.dp, tint = COUITheme.colorScheme.onSurfaceSecondary)
+                            Text(if (aod) "Always-On" else "Wake", fontSize = 12.sp, color = COUITheme.colorScheme.onSurfaceSecondary)
+                        }
+                    }
+                }
                 if (f.wide && dev.h >= dev.w * 1.7f) Text("Made for the Band Pro. On ${dev.name} it looks squeezed.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 12.dp))
                 Text(f.description, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter, vertical = 16.dp))
                 GroupCard {

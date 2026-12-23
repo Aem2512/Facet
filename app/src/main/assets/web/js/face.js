@@ -250,6 +250,10 @@ function record(face, screen, t, id, d, dv, b, ro) {
       w.period = u16(6); w.min = i32(12) / 256; w.max = i32(16) / 256; w.px = i16(20); w.py = i16(22);
       w.from = i16(24); w.to = i16(26);
       if (!w.to) w.to = 3600;
+    } else if (type === 4 && d.length >= 44 && u32(16) === 2 && u32(40) >>> 24 === KIND.IMAGE) {
+      // the longer record of a turning picture: Xiaomi's own faces use it for hour and minute hands
+      w.type = 3; w.ref = u32(40); w.period = 1000; w.min = i32(20) / 256; w.max = i32(24) / 256; w.px = i16(28); w.py = i16(30);
+      w.from = i16(32); w.to = i16(34) || 3600;
     } else if (type === 4) {
       w.min = i32(20) / 256; w.max = i32(24) / 256; w.px = i16(28); w.py = i16(30);
       w.from = i16(32); w.sweep = i16(34); w.radius = u16(36); w.width = u16(38);

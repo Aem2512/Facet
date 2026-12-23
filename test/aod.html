@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>aod</title><script src="/vendor/wasmoon.js"></script><script type="module">
+// ?d=folder: pictures of faces awake and always-on at 10:09, posted to a local saver on port 8792; window.out says what each face has
+import { Sim } from "/js/sim.js";
+const save = (n, b) => fetch("http://127.0.0.1:8792/" + n, { method: "POST", body: b }), png = (c) => new Promise((r) => c.toBlob(r)), q = new URLSearchParams(location.search), out = (window.out = []), nap = () => new Promise((r) => setTimeout(r));
+const one = async (f) => {
+  const n = f.split("/").pop().replace(/\.\w+$/, ""), s = new Sim(() => {}), [H, M] = (q.get("t") || "10:09").split(":").map(Number); s.setTime({ y: 2026, mo: 12, d: 22, h: H, m: M, s: 36 }); s.speed = 0; s.setNow(s.simBase);
+  try {
+    const go = await s.open(await (await fetch("/faces/" + f)).arrayBuffer(), f); go(); let T = performance.now(); const run = async (k) => { for (let i = 0; i < k; i++) { s.frame((T += 16.7)); if (i % 20 === 19) await nap(); } };
+    await run(+q.get("n") || 80); if (q.get("wake")) await save(n + ".png", await png(s.canvas)); s.setState("AOD"); await run(80);
+    const d = s.canvas.getContext("2d").getImageData(0, 0, s.canvas.width, s.canvas.height).data; let lit = 0; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 24) lit++; const r = { n, aod: !!s.face.hasAod, lua: !!s.lua, lit: Math.round((lit / (d.length / 4)) * 1000) / 10 };
+    out.push(r); if (lit) await save(n + "_aod.png", await png(s.canvas));
+  } catch (e) { out.push({ n, err: e.message }); } if (s.lua) s.lua.close();
+};
+const l = await (await fetch("/list?" + q.get("d"))).json(); let i = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (i < l.length) await one(l[i++]); })); document.title = "done";
+</script>
