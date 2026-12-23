@@ -88,6 +88,14 @@ class StoreState {
         ombFailed = false
         try { community[t] = withContext(Dispatchers.IO) { Store.ombFetch(ctx, t) }; asked += t } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; ombFailed = t !in community }
     }
+    var links by mutableStateOf<List<LinkFace>>(emptyList())   // free faces from AstroBox: links only
+    var link by mutableStateOf<LinkFace?>(null)
+    private var linksFresh = false
+    suspend fun links(ctx: Context) {
+        if (links.isEmpty()) links = withContext(Dispatchers.IO) { Store.abLast(ctx) }
+        if (linksFresh) return
+        try { links = withContext(Dispatchers.IO) { Store.abFetch(ctx) }; linksFresh = true } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
     val busy = mutableStateMapOf<String, Float>()              // file sha to progress
 
     fun get(host: MainActivity, f: StoreFile, name: String, slug: String? = null) {
@@ -117,6 +125,7 @@ private fun had(c: Context, slug: String, id: String) = Prefs.set(c, "ombHad", h
 fun StoreLoader(s: StoreState) {
     val ctx = LocalContext.current
     LaunchedEffect(s.attempt, s.dev) { s.community(ctx, s.dev.ifEmpty { "band10" }) }
+    LaunchedEffect(s.attempt) { s.links(ctx) }
     LaunchedEffect(s.attempt) {
         if (s.dev.isEmpty()) s.dev = "band10"
         if (s.catalog == null) s.catalog = withContext(Dispatchers.IO) { Store.last(ctx) }
@@ -175,7 +184,8 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     val dev = cat.devices.firstOrNull { it.id == s.dev } ?: cat.devices.first()
     val here = cat.faces.filter { f -> f.files.any { it.dev == dev.id } }
     val omb = Store.target(dev.id)?.let { s.community[it] }.orEmpty()
-    val categories = (if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()) + here.map { it.category }.distinct()
+    val free = s.links.filter { l -> l.files.any { it.dev == dev.id } }
+    val categories = (if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()) + (if (free.isNotEmpty()) listOf(Store.ASTROBOX) else emptyList()) + here.map { it.category }.distinct()
     val on = s.category.takeIf { it in categories }.orEmpty()
     val q = query.trim()
     val shown = here.filter { (on.isEmpty() || it.category == on) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
@@ -194,7 +204,9 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
         }
     }
     val theirs = omb.filter { f -> (on.isEmpty() || on == Store.COMMUNITY || f.tags.any { it.equals(on, true) }) && (q.isEmpty() || f.name.contains(q, true) || f.author.contains(q, true) || f.tags.any { it.contains(q, true) }) }
-    if (shown.isEmpty() && theirs.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
+    // links have their own page, and answer a search
+    val links = if (on == Store.ASTROBOX || (on.isEmpty() && q.isNotEmpty())) free.filter { f -> q.isEmpty() || listOf(f.name, f.about, f.maker, f.original, f.makerOwn.orEmpty(), f.kind).any { it.contains(q, true) } } else emptyList()
+    if (shown.isEmpty() && theirs.isEmpty() && links.isEmpty()) item(key = "none") { EmptyMessage(title = "Nothing found", subtitle = "Try another word or category.", modifier = Modifier.animateItem()) }
     fun tiles(l: List<StoreFace>) = items(l.chunked(3), key = { r -> "s" + r.joinToString { it.id } }) { row ->
         Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = PageDefaults.CardGutter).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (f in row) Box(Modifier.weight(1f)) { Tile(f, dev, added(band, f, dev.id)) { s.detail = f } }
@@ -213,6 +225,16 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
         item(key = "widehead") { SectionHeader("Made for the Band Pro") }
         item(key = "widenote") { Text("Drawn for the Pro's wide screen. They run on your band too, but look squeezed there.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
         tiles(wide)
+    }
+    if (links.isNotEmpty()) {
+        item(key = "abhead") { SectionHeader("Free Faces from AstroBox") }
+        item(key = "abnote") { Text("Shared for free by their makers, mostly in China. Each one opens on its maker's page on GitHub.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(bottom = 12.dp)) }
+        for ((kind, l) in links.groupBy { it.kind }) {
+            item(key = "abk$kind") { SectionHeader(kind) }
+            item(key = "ab$kind") {
+                GroupCard { l.forEachIndexed { i, f -> ArrowPreference(title = f.name, summary = "${f.about}\nBy ${f.maker}", onClick = { s.link = f }, cardListPosition = cardListPositionOf(i, l.size)) } }
+            }
+        }
     }
     sites()
 }
@@ -301,6 +323,34 @@ fun StoreDetail(band: Band, host: MainActivity, s: StoreState) {
                     ArrowPreference(title = "Made By", statusText = f.author, onClick = { web(ctx, Uri.parse(f.authorUrl)) }, cardListPosition = cardListPositionOf(0, 2))
                     ArrowPreference(title = "Source", statusText = f.license, onClick = { web(ctx, Uri.parse(f.source)) }, cardListPosition = cardListPositionOf(1, 2))
                 }
+            }
+        }
+    }
+}
+
+/** A free face from AstroBox: what it is, who made it, and the way to its file. */
+@Composable
+fun LinkDetail(s: StoreState) {
+    val ctx = LocalContext.current
+    var last by remember { mutableStateOf<LinkFace?>(null) }
+    if (s.link != null) last = s.link
+    val f = last ?: return
+    val x = f.files.firstOrNull { it.dev == s.dev } ?: f.files.firstOrNull() ?: return
+    Solid {
+        GreySheet(show = s.link != null, title = f.name, onDismissRequest = { s.link = null }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(f.about, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 6.dp))
+                if (f.original != f.name) Text(f.original, fontSize = 13.sp, textAlign = TextAlign.Center, color = COUITheme.colorScheme.onSurfaceSecondary, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 6.dp))
+                if (f.partial) Text("Facet can't show all of this face yet.", fontSize = 13.sp, textAlign = TextAlign.Center, color = Warn, modifier = Modifier.padding(horizontal = PageDefaults.TextGutter).padding(top = 10.dp))
+                Spacer(Modifier.height(18.dp))
+                GroupCard {
+                    ArrowPreference(title = "Get It on GitHub", summary = String.format(java.util.Locale.US, "%.1f MB", x.size / 1048576.0), onClick = { web(ctx, Uri.parse(x.url)) }, cardListPosition = cardListPositionOf(0, 2))
+                    ArrowPreference(title = "Made By", statusText = listOfNotNull(f.maker, f.makerOwn?.takeIf { it != f.maker }).joinToString(" · "), onClick = { web(ctx, Uri.parse(f.page)) }, cardListPosition = cardListPositionOf(1, 2))
+                }
+                Text(
+                    "On the page, tap View raw or the download symbol. Then open the file with Facet, or add it with +.", fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = PageDefaults.TextGutter).padding(bottom = 16.dp),
+                )
             }
         }
     }

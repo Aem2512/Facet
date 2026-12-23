@@ -27,6 +27,12 @@ class StoreFace(
     val tags: List<String> = emptyList(),
     val wide: Boolean = false,                                  // drawn for the Pro's wide screen; on a narrow one it is squeezed
 )
+/** A free face from AstroBox: only a link to the file in its maker's own repository. */
+class LinkFile(val dev: String, val url: String, val size: Long)
+class LinkFace(
+    val id: String, val name: String, val original: String, val maker: String, val makerOwn: String?, val kind: String, val about: String,
+    val page: String, val partial: Boolean, val files: List<LinkFile>,
+)
 class Catalog(val devices: List<StoreDevice>, val faces: List<StoreFace>)
 
 /**
@@ -112,6 +118,31 @@ object Store {
         return StoreFace(f.id, f.name, f.author, f.authorUrl, f.license, f.source, f.category, o.optString("description").take(600), f.pic, null, f.picAod, listOf(StoreFile(dev, file, o.getLong("size"), sha.lowercase(), if (styles > 1) "$styles styles to choose from on the band" else null)), f.slug, f.tags)
     }
     const val COMMUNITY = "Community"
+
+    // ------------------------------------------------------------------ AstroBox: store/astrobox.json, made by tools/build_astrobox.py
+    const val ASTROBOX = "AstroBox"
+    private fun abSaved(c: Context) = File(c.filesDir, "astrobox.json")
+    private fun abParse(text: String): List<LinkFace> {
+        val a = JSONObject(text).getJSONArray("faces")
+        return (0 until a.length()).map { a.getJSONObject(it) }.mapNotNull { x ->
+            val repo = x.getString("repo")
+            val commit = x.getString("commit")
+            if (!repo.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+")) || !commit.matches(Regex("[0-9a-f]{40}"))) return@mapNotNull null
+            val f = x.getJSONArray("files")
+            LinkFace(
+                x.getString("id"), x.getString("name"), x.optString("original"), x.getString("maker"), x.optString("maker_own").ifEmpty { null }, x.getString("kind"), x.getString("about"),
+                "https://github.com/$repo", x.optBoolean("partial"),
+                (0 until f.length()).map { f.getJSONObject(it) }.map { LinkFile(it.getString("dev"), "https://github.com/$repo/blob/$commit/" + Uri.encode(it.getString("path"), "/"), it.getLong("size")) },
+            )
+        }
+    }
+    fun abLast(c: Context): List<LinkFace> = try { abParse(abSaved(c).readText()) } catch (_: Exception) { emptyList() }
+    fun abFetch(c: Context): List<LinkFace> {
+        val text = String(get(BASE + "astrobox.json", 2L * 1024 * 1024), Charsets.UTF_8)
+        val l = abParse(text)
+        abSaved(c).writeText(text)
+        return l
+    }
 
     fun cachedPicture(path: String): Bitmap? = pics.get(path)
 

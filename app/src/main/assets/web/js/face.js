@@ -25,7 +25,7 @@ export function deviceFor(w, h) {
   };
   let d = T[k];
   // some makers put a smaller preview in: the same shape as a known screen, only shrunk
-  if (!d && w > 0 && h > 0) d = Object.values(T).find(([, W, H]) => w < W && W !== H && Math.abs(w * H - h * W) <= Math.max(W, H));
+  if (!d && w > 0 && h > 0) d = Object.values(T).find(([, W, H]) => w < W && W !== H && Math.abs((w * H) / (h * W) - 1) < 0.013);
   if (d) return { name: d[0], w: d[1], h: d[2], r: d[3], exact: true };
   if (w > 40 && h > 40 && w <= 600 && h <= 600)
     return { name: w === h ? "Round watch" : "Watch", w, h, r: w === h ? w / 2 : Math.min(w, h) * 0.2, exact: false };
@@ -159,12 +159,25 @@ export function parseFace(buf) {
     if (o && u32(o) === 7) face.title = cstr(b, o + 8 + 12, Math.min(200, u32(o + 8)));
   }
 
+  // a screen's header: every table lies in the file and starts with a record of its own kind
+  const fits = (o) => {
+    let some = 0;
+    if (o + 88 > b.length) return false;
+    for (let t = 0; t < 10; t++) {
+      const n = u32(o + 8 + 8 * t), off = u32(o + 12 + 8 * t);
+      if (!n) continue;
+      if (n > 20000 || off < o + 88 || off + 16 * n > b.length || u32(off + 8) + u32(off + 12) > b.length || (t && b[off + 3] !== t)) return false;
+      some++;
+    }
+    return some > 0 && u32(o + 8) > 0;
+  };
   let o = 0xa8 + 4 * (b[0x1d] + b[0x18]);
   for (let s = 0; s < count; s++) {
     if (s) {
       o += 88;
       if (long) { const t = (u32(o + 0x44) & 0xff) >> 2; o += 0x48 + (t > 1 ? t * 4 : 0); }
     }
+    if (s && !fits(o)) for (let q = o - 88; q < o + 512; q += 4) if (fits(q)) { o = q; break; }      // some makers' files have a longer header here
     if (o + 88 > b.length) break;
     const screen = { elements: [], bg: u32(o) }, T = ["images", "lists", "anims", "names", "widgets", "slots", "actions"];
     // some faces number the pictures and parts of every screen from 0 again
@@ -246,6 +259,7 @@ function record(face, screen, t, id, d, dv, b, ro) {
       w.align = d[3] & 3; w.pad = (d[3] & 4) !== 0;                    // align: 0 right, 1 left, 2 centre
       w.spacing = d.length > 13 ? dv.getInt8(13) : 0;
       if (u32(16) >>> 24 === KIND.IMAGE) w.unit = u32(16);
+      if (i16(14)) w.turn = i16(14) / 10;                              // degrees, around its own place
     } else if (type === 2) {
       if (u16(12) === 0x200) { w.values = []; for (let o = 16; o + 4 <= d.length; o += 4) w.values.push(i32(o)); }
     } else if (type === 3) {
@@ -267,9 +281,14 @@ function record(face, screen, t, id, d, dv, b, ro) {
     face.slots.set(id, { options });
   } else if (t === 9) {
     const a = { name: u32(4) };
-    if (d.length >= 40 && u32(0) === 0 && u32(4) === 0 && u32(40) > 0 && u32(40) < 64 && 44 + u32(40) * 8 === d.length) {
+    // a group: its name (or zeros), how many parts, then their places; what comes after them is the group's size
+    const n = d[40], ok = (z, tail) => { if (44 + n * z + tail !== d.length) return false; for (let i = 0; i < n; i++) if (![2, 3, 4, 7, 9].includes(d[44 + i * z + 7])) return false; return true; };
+    const choice = n === 1 && d.length >= 56 && u32(52) >>> 24 === KIND.IMAGE;      // one choice of an editable place, with its picture for the editor
+    const [step, tail] = n > 0 && !choice && u32(4) >>> 24 !== KIND.NAME ? [[8, 0], [8, 4], [8, 8], [12, 4], [12, 8], [12, 0]].find(([z, t]) => ok(z, t)) || [0, 0] : [0, 0];
+    if (step) {
       a.children = [];
-      for (let i = 0; i < u32(40); i++) { const q = 44 + 8 * i; a.children.push({ ref: u32(q + 4), kind: u32(q + 4) >>> 24, x: i16(q), y: i16(q + 2) }); }
+      for (let i = 0; i < n; i++) { const q = 44 + step * i; a.children.push({ ref: u32(q + 4), kind: u32(q + 4) >>> 24, x: i16(q), y: i16(q + 2) }); }
+      if (tail) { a.h = u16(d.length - tail); a.w = u16(d.length - tail + 2); a.row = (d[43] & 0x40) !== 0; }
     } else {
       a.icon = [u32(36), u32(32)].find((x) => x >>> 24 === KIND.IMAGE) || 0;
       a.action = d.length >= 48 ? u32(40) : 0;

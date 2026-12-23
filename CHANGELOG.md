@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0-beta.8
+- AstroBox page in the Store: free faces from makers in the AstroBox community, with English names and descriptions. Each one links to its file on the maker's own GitHub page; open it with Facet from there.
+- Many more faces look complete: grouped and turned digits, hours that stayed at 00, always-on screens that were missing, and faces with an unusual preview size.
+
 ## 1.3.0-beta.7
 - Community faces in the Store: the faces of the OpenMemeBand Store for Band 9, 10, 11 and the Pro bands, always up to date, with their always-on screen. Each one names its maker and links to its page there. Shown with the consent of TouchTechClub, who run that store.
 - Smart Band 7: Zoom Dial runs on the real band now; the first version stayed black there. Zoom Vakit Clock got the same fix, but has not been tried on a real band yet. The new ones take their place in your Library once your Band 7 is found. Remove the old ones from the band yourself.

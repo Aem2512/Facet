@@ -46,10 +46,10 @@ export class Sim {
   source(src) {
     const d = new Date(this.now()), v = this.values, h = d.getHours(), m = d.getMinutes(), s = d.getSeconds(), day = d.getDate(), mo = d.getMonth() + 1;
     switch (src) {
-      case "0811": return h; case "0911": return h % 10; case "0A11": return (h / 10) | 0;
+      case "0811": case "2811": case "3011": return h; case "0911": return h % 10; case "0A11": return (h / 10) | 0;
       case "1011": return m; case "1111": return m % 10; case "1211": return (m / 10) | 0;
       case "1811": return s; case "1911": return s % 10; case "1A11": return (s / 10) | 0;
-      case "0812": return d.getFullYear(); case "1012": return mo; case "1112": return mo % 10; case "1212": return (mo / 10) | 0;
+      case "0812": return d.getFullYear(); case "0912": return d.getFullYear() % 10; case "0A12": return ((d.getFullYear() % 100) / 10) | 0; case "3012": return lunar(d)[0]; case "3812": return lunar(d)[1]; case "1012": return mo; case "1112": return mo % 10; case "1212": return (mo / 10) | 0;
       case "1812": return day; case "1912": return day % 10; case "1A12": return (day / 10) | 0; case "2012": return d.getDay();
       case "0813": return h >= 12 ? 1 : 0;
       case "0821": return v.steps; case "1021": return pct(v.steps, v.stepGoal); case "1821": return v.stepGoal;
@@ -281,3 +281,11 @@ export function previewCanvas(face) {
   } catch { return null; }
 }
 export { parseFace, KIND };
+
+/** Month and day of the Chinese calendar. */
+function lunar(d) {
+  try {
+    const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(d), n = (t) => parseInt((p.find((x) => x.type === t) || {}).value, 10) || 1;
+    return [n("month"), n("day")];
+  } catch { return [1, 1]; }
+}

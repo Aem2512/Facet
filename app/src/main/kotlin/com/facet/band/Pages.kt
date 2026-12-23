@@ -273,6 +273,7 @@ fun FacesPage(host: MainActivity, band: Band, pick: () -> Unit, open: (String) -
         }
     }
     StoreDetail(band, host, shop)
+    LinkDetail(shop)
     MakeDialogs(band.maker, asked) { asked = null }
     var name by remember { mutableStateOf("") }
     LaunchedEffect(renaming) { renaming?.let { name = it.name } }
@@ -764,7 +765,7 @@ fun LicensesPage(back: () -> Unit) {
             item { Note("Talking to the band: worked out by the people of Gadgetbridge (AGPL-3.0), AstroBox (AGPL-3.0) and huami-token (MIT). Facet's own code for it is under the AGPL-3.0.") }
             item { Note("Smart Band 7 faces: how Zepp OS behaves was learned from ZeppPlayer and zmake by melianmiko (GPL-3.0).") }
             item { Note("band-face-viewer by hassan-xsf (MIT): its LVGL model was the starting point of Facet's.") }
-            item { Note("Store faces: Hassan Shakil, Norulab, Chiaki Chen and kris-atelier (MIT), Emre and Facet (GPL-3.0). Each face names its maker and license. Community faces come from the OpenMemeBand Store by TouchTechClub, shown with their consent; they belong to the makers named with them.") }
+            item { Note("Store faces: Hassan Shakil, Norulab, Chiaki Chen and kris-atelier (MIT), Emre and Facet (GPL-3.0). Each face names its maker and license. Community faces come from the OpenMemeBand Store by TouchTechClub, shown with their consent; they belong to the makers named with them. The AstroBox page only links to free faces in their makers' own repositories.") }
             item { Note("Xiaomi, Mi Band and ColorOS are trademarks of their owners. Facet has no connection to them. Watch faces belong to the people who made them.") }
         }
     }

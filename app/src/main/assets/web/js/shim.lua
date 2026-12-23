@@ -726,6 +726,7 @@ package.preload.lvgl = function()
   end })
   return lv
 end
+lvgl = require("lvgl")                                                 -- on the band it is there without asking
 package.preload.activity = function()
   return { APPID = { WATCHFACE = 2, LUA = 56 }, isShown = function() return false end, start = function() end, finish = function() host.finish() end }
 end

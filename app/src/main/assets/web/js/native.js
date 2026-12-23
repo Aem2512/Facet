@@ -45,6 +45,21 @@ export class NativeScreen {
     const i = Math.max(0, Math.min(s.options.length - 1, this.io.slot(ref)));
     return s.options[i];
   }
+  /** The size of a part, as large as it can get. */
+  size(ref) {
+    const f = this.face, k = ref >>> 24, a = f.actions.get(ref), w = f.widgets.get(ref), l = f.lists.get(k === KIND.ANIM ? (f.anims.get(ref) || {}).list : w && w.ref), u = w && w.unit && f.images.get(w.unit);
+    const p = k === KIND.IMAGE ? f.images.get(ref) : k === KIND.ACTION ? a : l;
+    if (!p || !p.w) return [0, 0];
+    return w && w.type === 1 ? [w.digits * p.w + (w.digits - 1) * w.spacing + (u ? u.w : 0), p.h] : [p.w, p.h];
+  }
+  /** A group that puts its parts side by side (or below each other) by itself: only its whole size is in the file. */
+  row(a) {
+    if (a.placed) return a.placed;
+    const z = a.children.map((e) => this.size(e.ref)), sum = (i) => z.reduce((t, s) => t + s[i], 0), n = a.children.length;
+    const down = Math.abs(sum(1) - a.h) < Math.abs(sum(0) - a.w) && a.w < sum(0) * 0.75, i = down ? 1 : 0, gap = n > 1 ? ((down ? a.h : a.w) - sum(i)) / (n - 1) : 0;
+    let at = 0;
+    return (a.placed = a.children.map((e, j) => { const p = Math.round(at); at += z[j][i] + gap; return { ...e, x: e.x + (down ? 0 : p), y: e.y + (down ? p : 0) }; }));
+  }
   /** Flattens elements, slots and their groups into simple draw calls. */
   *walk(list, ox = 0, oy = 0, depth = 0, owner = null) {
     for (const e of list) {
@@ -59,7 +74,7 @@ export class NativeScreen {
   *action(ref, x, y, depth, slot) {
     const a = this.face.actions.get(ref);
     if (!a || depth > 4) return;
-    if (a.children) { yield* this.walk(a.children, x, y, depth + 1, slot); return; }
+    if (a.children) { yield* this.walk(a.row ? this.row(a) : a.children, x, y, depth + 1, slot); return; }
     const k = a.content >>> 24;
     const before = { tap: ref, x, y, slot };
     if (k === KIND.ACTION) yield* this.action(a.content, x, y, depth + 1, slot);
@@ -120,11 +135,17 @@ export class NativeScreen {
       if (neg && l.n > 10) idx.unshift(10);
       const unit = w.unit ? this.img(w.unit) : null;
       const step = l.w + w.spacing, tw = idx.length * step - w.spacing + (unit ? unit.width : 0);
+      const turn = w.turn ? (w.turn * Math.PI) / 180 : 0;
       const sx = Math.round(w.align === 1 ? x : w.align === 0 ? x - tw : x - tw / 2);
       return { k: "n" + s + (neg ? "-" : ""), owner: it.owner, n: idx.length, px: tw * l.h, draw: (g) => {
+        if (turn) { g.save(); g.translate(x, y); g.rotate(turn); g.translate(-x, -y); }
         idx.forEach((d, i) => { const c = this.frame(w.ref, Math.min(d, l.n - 1)); if (c) g.drawImage(c, sx + i * step, y); });
         if (unit) g.drawImage(unit, sx + idx.length * step - w.spacing, y);
-        return [sx, y, tw, l.h];
+        if (!turn) return [sx, y, tw, l.h];
+        g.restore();
+        const c = Math.cos(turn), n = Math.sin(turn), P = [[sx, y], [sx + tw, y], [sx, y + l.h], [sx + tw, y + l.h]].map(([a, b]) => [x + (a - x) * c - (b - y) * n, y + (a - x) * n + (b - y) * c]);
+        const X = P.map((p) => p[0]), Y = P.map((p) => p[1]), x0 = Math.min(...X), y0 = Math.min(...Y);
+        return [x0, y0, Math.max(...X) - x0, Math.max(...Y) - y0];
       } };
     }
     if (w.type === 2) {
