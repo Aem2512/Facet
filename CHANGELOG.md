@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+- Depth in the face maker: give every part or group a distance, thick sides or a shadow, and the parts slide against each other when you tilt your wrist. "Depth from the Order of Layers" sets it up in one tap. The editor shows it at once and follows your phone's tilt.
+- On faces with depth, shortcuts and parts to edit on the band don't work, because only script faces can read the band's motion sensor. They haven't been tried on a real band yet.
+- The buttons, tabs and pads of the face maker have ColorOS 17's glass again.
+- Everything from the betas since 1.2.0 is in: Install on Band for the Smart Band 7, 9, 10 and 11, Band 7 faces, Community and AstroBox faces in the Store, light GIFs, groups, gradients, single digits and a rebuilt 3D band.
+
 ## 1.4.0-beta.1
 - AstroBox page: "Open in AstroBox" uses AstroBox's current kind of link, and there is a way to their English download page if you don't have the app.
 

@@ -230,10 +230,11 @@ private fun symbolOf(k: String, type: String): String? = when (k) {
     "layout" -> "layers"; "h12" -> "h12"; "sec" -> "time"; "sep" -> "sep"; "blink" -> "blink"; "fmt" -> "format"; "lang" -> "lang"; "long" -> "long"; "caps" -> "caps"; "ownD", "ownM", "text", "am", "pm" -> "words"
     "kind" -> if (type == "bg") "plain" else if (type == "hand") "hands" else "shape"; "hub" -> "hub"; "smooth" -> "smooth"; "spin" -> "cw"; "at" -> "angle"; "mark", "n1", "n2" -> "marks"; "nums" -> "numbers"; "numIn" -> "gap"; "upright" -> "upright"
     "asset", "assets" -> "picture"; "zoom" -> "zoom"; "blur" -> "blur"; "dim" -> "dim"; "ms", "fxMs" -> "time"; "fps" -> "speed"; "rest" -> "rest"; "fx" -> "fx"; "tint" -> "tint"; "icon" -> "picture"; "when" -> "eye"; "opts" -> "choices"; "style" -> "style"
+    "deep", "@byOrder" -> "deep"; "solid" -> "solid"; "solidC" -> "colour"; "cast" -> "cast"; "face.deep.power" -> "strength"; "face.deep.swing" -> "swing"; "@flatten" -> "reset"
     "face.name" -> "name"; "face.dev" -> "device"; "face.own", "night.on" -> "night"; "face.follow" -> "follow"; "face.line" -> "line"; "face.ghost" -> "ghost"; "@copyWake", "@nightCopy" -> "copy"; "@ungroup" -> "ungroup"; "@group" -> "group"; "@align" -> "align"
     else -> null
 }
-private val GROUPS = mapOf("Content" to "content", "Font" to "font", "Numbers" to "numbers", "Colour" to "colour", "Outline" to "outline", "Motion" to "motion", "Place" to "place", "Always-On" to "night", "Group" to "group", "Style" to "style")
+private val GROUPS = mapOf("Content" to "content", "Font" to "font", "Numbers" to "numbers", "Colour" to "colour", "Outline" to "outline", "Motion" to "motion", "Depth" to "deep", "Place" to "place", "Always-On" to "night", "Group" to "group", "Style" to "style")
 private val PARTS_OF = listOf(SymbolTab("Add", "add"), SymbolTab("Layers", "layers"), SymbolTab("Face", "face"), SymbolTab("Data", "data"))
 
 private fun accentOf(id: String) = when (id) { "centerX" -> "cx"; "centerY" -> "cy"; "edgeTop" -> "top"; else -> "bottom" }
@@ -359,8 +360,9 @@ fun MakerPage(host: MainActivity, band: Band, back: () -> Unit) {
         }
     }
     var question by remember { mutableStateOf("") }
-    sure?.let { question = it.second }
-    Solid { ConfirmDialog(show = sure != null, title = "Copy again?", message = question, confirmText = "Copy", cancelText = "Cancel", onConfirm = { sure?.let { m.act(it.first) }; sure = null }, onDismiss = { sure = null }) }
+    var again by remember { mutableStateOf(true) }
+    sure?.let { question = it.second; again = it.first in setOf("copyWake", "nightCopy") }
+    Solid { ConfirmDialog(show = sure != null, title = if (again) "Copy again?" else "Are you sure?", message = question, confirmText = if (again) "Copy" else "Yes", cancelText = "Cancel", onConfirm = { sure?.let { m.act(it.first) }; sure = null }, onDismiss = { sure = null }) }
     var name by remember { mutableStateOf("") }
     LaunchedEffect(naming) { if (naming) name = s?.sel?.name.orEmpty() }
     Solid {

@@ -3,6 +3,7 @@ import { decodeTga, pictureInfo } from "./tga.js";
 
 const MAX = 96 * 1024 * 1024;
 async function inflate(b) {
+  if (globalThis.facetInflate) return globalThis.facetInflate(b, MAX);          // the iPhone app brings its own for old systems
   if (typeof DecompressionStream !== "function") throw new Error("This phone's WebView is too old for Band 7 faces.");
   const s = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw")), out = [], r = s.getReader(); let n = 0;
   for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > MAX) throw new Error("The face is too big."); out.push(value); }

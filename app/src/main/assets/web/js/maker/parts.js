@@ -169,8 +169,10 @@ function band(g, r, w, a, s, round = true) {
 }
 
 /** How many pictures a ring of this many pixels gets for a value from lo to hi, and the value each one starts at. */
-function steps(px, lo, hi) {
-  const n = hi - lo <= 60 ? Math.max(1, Math.round(hi - lo)) : Math.max(12, Math.min(50, Math.round(px / 5)));
+/** most: pictures behind a script face's always-on screen lie unpacked in the file, so large ones get fewer. */
+const few = (env, area) => (env.raw ? Math.max(8, Math.floor(7e5 / (area * 4))) : 1e9);
+function steps(px, lo, hi, most = 1e9) {
+  const n = Math.min(most, hi - lo <= 60 ? Math.max(1, Math.round(hi - lo)) : Math.max(12, Math.min(50, Math.round(px / 5))));
   return Array.from({ length: n + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / n - 1e-6)));
 }
 /** A ring as one picture for each step. The editor only draws the one it shows. */
@@ -275,9 +277,9 @@ export const TYPES = {
       const cut = (v) => shape(S, S, q, (g) => { g.translate(m, m); if (n > 1) { const f = Math.abs(sw) >= 360 ? n : n - 1, one = (Math.abs(sw) - f * e.gap) / n; for (let i = 0; i < Math.round(v * n); i++) band(g, r, e.thick, e.start + Math.sign(sw) * i * (one + e.gap), Math.sign(sw) * one, e.round && one * r > 60); } else if (v > 0) band(g, r, e.thick, e.start, sw * v, e.round); });
       const sh = cut(1), parts = [], lo = k.pct ? 0 : k.min ?? 0, hi = k.pct ? 100 : k.max ?? 100;
       if (e.track > 0) parts.push({ t: "img", c: finish(sh, { ...e, along, op: ((e.op ?? 100) * e.track) / 100, glow: 0 }), x: -m, y: -m });
-      if (e.round || (e.look && e.look !== "fill")) {
+      if (e.round || (e.look && e.look !== "fill") || env.script) {
         // the band cuts its own rings off straight; round ends and outlines need a picture for every step
-        const values = n > 1 ? Array.from({ length: n + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / n - 1e-6))) : steps(Math.abs(rad(sw)) * r, lo, hi);
+        const values = n > 1 ? Array.from({ length: n + 1 }, (_, i) => (i === 0 ? Math.min(0, lo) : Math.ceil(lo + ((hi - lo) * i) / n - 1e-6))) : steps(Math.abs(rad(sw)) * r, lo, hi, few(env, S * S));
         parts.push(ringList(env, k.src, values, (v) => finish(cut(v), { ...e, along }), -m)); return { parts, box: [-r, -r, r, r] };
       }
       const c = finish(sh, { ...e, along });
@@ -289,7 +291,7 @@ export const TYPES = {
     make(e, env) {
       const k = SRC[e.src] || SRC.battery;
       if (k.sec && env.aod) return null;
-      const P = reach(e), v = e.dir === "up" || e.dir === "down", L = v ? e.h : e.w, B = v ? e.w : e.h, seg = Math.round(e.seg || 0), N = seg > 1 ? seg + 1 : Math.max(2, Math.min(51, Math.ceil(L / 2) + 1)), min = k.pct ? 0 : k.min ?? 0, max = k.pct ? 100 : k.max ?? 100;
+      const P = reach(e), v = e.dir === "up" || e.dir === "down", L = v ? e.h : e.w, B = v ? e.w : e.h, seg = Math.round(e.seg || 0), N = seg > 1 ? seg + 1 : Math.max(2, Math.min(51, Math.ceil(L / 2) + 1, few(env, e.w * e.h) + 1)), min = k.pct ? 0 : k.min ?? 0, max = k.pct ? 100 : k.max ?? 100;
       const t = rad(e.rot || 0), W = Math.abs(e.w * Math.cos(t)) + Math.abs(e.h * Math.sin(t)), H = Math.abs(e.w * Math.sin(t)) + Math.abs(e.h * Math.cos(t)), hw = Math.ceil(W / 2) + P, hh = Math.ceil(H / 2) + P, q = Math.min(3, fine(2 * hw, 2 * hh, env.q));
       const cut = (f) => shape(2 * hw, 2 * hh, q, (g) => {
         if (f <= 0) return;
@@ -420,6 +422,9 @@ export const TYPES = {
 
 /** Elements that make sense on the always-on screen by themselves. */
 export const onAod = (e) => !["bg", "image", "film", "spot", "tap"].includes(e.type) && !(e.type === "hand" && e.src === "second") && !(e.type === "time" && ["s", "s1", "s2"].includes(e.layout)) && !(SRC[e.src] || {}).sec && !(e.type === "dial" && e.spin === "second");
+/** Depth: how far in front (or behind) a part is, how thick its sides are, how strong a shadow it casts. */
+const DEEPER = { deep: 0, solid: 0, solidC: null, cast: 0 };
+for (const k in TYPES) if (k !== "tap") Object.assign(TYPES[k].d, k === "bg" ? { deep: 0 } : ["film", "spot"].includes(k) ? { deep: 0 } : DEEPER);
 export const canHollow = (t) => !["bg", "film", "spot", "tap"].includes(t);
 
 /** The name an element has in the list of layers. */
@@ -485,6 +490,7 @@ export function settings(e, env) {
   }
   const fx = "fx" in TYPES[ty].d;
   if (fx && !env.aod) S("Motion", pk("fx", "Motion", [["none", "None"], ["pulse", "Pulse"], ["blink", "Blink"], ["fade", "Breathe"], ["spin", "Spin"], ["float", "Float"]]), e.fx !== "none" && sl("fxMs", "One Round", 300, 5000, 100, " ms"));
+  if (!env.aod && ty !== "tap") S("Depth", { ...sl("deep", "Distance", -100, 100, 5), s: "Below 0 is behind, above 0 is in front" }, "solid" in TYPES[ty].d && [sl("solid", "Thick Sides", 0, 100, 5, "%"), e.solid > 0 && co("solidC", "Side Colour", true), sl("cast", "Shadow", 0, 100, 5, "%")]);
   if (ty !== "bg") S("Place", sl("x", "Across", -60, env.W + 60), sl("y", "Down", -60, env.H + 60), "rot" in TYPES[ty].d && ty !== "value" && ty !== "dial" && ty !== "spot" && sl("rot", "Turn", -180, 180, 1, "°"), bend && sl("curve", "Curve", -100, 100, 1), { k: "@align", t: "acts", l: "Line Up", o: [["centerX", "Middle Across"], ["centerY", "Middle Down"], ...(bend ? [["edgeTop", "Round Top"], ["edgeBottom", "Round Bottom"]] : [])] });
   return out;
 }

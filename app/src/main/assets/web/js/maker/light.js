@@ -180,7 +180,12 @@ export async function lighten(p, { W, H, R, room = 1.5e6, free = false, rest = a
 
 /** Pictures of one size, each { w, h, rgba }, with one byte a pixel. Up to 255 different colours stay exactly as they are; more become the closest 255, or null if those are too far off. */
 export function indexed(frames) {
-  return exact(frames) || (() => { const c = new Colours(); for (const f of frames) c.add(f.rgba); const set = c.pick(255), tb = table(set); return set.err > 2 ? null : frames.map((f) => ({ w: f.w, h: f.h, z: stream(tb, numbers(f.rgba, f.w, null, c, set, 0)) })); })();
+  return exact(frames) || closest(frames, 2);
+}
+/** The same with the closest 255 colours, however far off they are. */
+export function closest(frames, most = Infinity) {
+  const c = new Colours(); for (const f of frames) c.add(f.rgba); const set = c.pick(255), tb = table(set);
+  return set.err > most ? null : frames.map((f) => ({ w: f.w, h: f.h, z: stream(tb, numbers(f.rgba, f.w, null, c, set, 0)) }));
 }
 function exact(frames) {
   const map = new Map([[0, 0]]), pal = new Uint8Array(1024), all = [];

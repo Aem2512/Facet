@@ -2,6 +2,7 @@
 // and editable slots, drawn from their records.
 import { KIND } from "./face.js";
 import { toCanvas } from "./draw.js";
+import { slide } from "./maker/deep.js";
 
 export class NativeScreen {
   constructor(face, index, io) {
@@ -63,7 +64,7 @@ export class NativeScreen {
   /** Flattens elements, slots and their groups into simple draw calls. */
   *walk(list, ox = 0, oy = 0, depth = 0, owner = null) {
     for (const e of list) {
-      const x = ox + e.x, y = oy + e.y;
+      const [sx, sy] = slide(e.dz, this.tilt, this.power), x = ox + e.x + sx, y = oy + e.y + sy;          // only designs in the maker have a tilt here
       if (e.kind === KIND.SLOT) {
         const o = this.option(e.ref);
         if (o) yield* this.action(o, x, y, depth, e.ref);
@@ -89,6 +90,7 @@ export class NativeScreen {
       const op = this.prepare(it, now);
       if (op) { ops.push(op); key.push(op.k); }
     }
+    if (this.tilt) key.push(this.tilt.map((v) => Math.round(v * 40)).join());
     const k = key.join("|");
     if (!force && k === this.key) return null;
     this.key = k;

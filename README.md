@@ -10,6 +10,7 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
 - **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.
 - **Face maker**: build real faces on the phone, with your own fonts and pictures, hollow outlines, groups, light animations from GIFs, editable parts, shortcuts, and an always-on screen that lines up with Wake.
+- **Depth**: parts of your face at different distances slide against each other when the wrist tilts, with thick sides and shadows if you like.
 - **Smart Band 7** faces (Zepp OS) run too, in a sandbox of their own.
 - **Install on Band**: sends a face to a paired Smart Band 7, 9, 10 or 11 over Bluetooth, and lists or removes the faces on it. Needs the band's pairing key: sign in once on Xiaomi's page, or enter it.
 - **Runs both kinds of face**: native ones (digits, rings, hands, complications) and Lua ones (LVGL, animations, touch, timers).

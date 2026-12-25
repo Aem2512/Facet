@@ -106,7 +106,7 @@ function words(c, measure) {
   const size = c.text_size || 18; g.font = `${size}px sans-serif`; const sp = c.char_space || 0, wide = (s) => g.measureText(s).width + sp * s.length;
   const lines = []; for (const raw of String(c.text ?? "").split("\n")) {
     if ((c.text_style || 0) !== 2 || !c.w || wide(raw) <= c.w) { lines.push(raw); continue; }
-    let l = ""; for (const w of raw.split(/(?<= )/)) { if (l && wide(l + w.trimEnd()) > c.w) { lines.push(l.trimEnd()); l = w; } else l += w; while (wide(l) > c.w && l.length > 1) { let n = l.length - 1; while (n > 1 && wide(l.slice(0, n)) > c.w) n--; lines.push(l.slice(0, n)); l = l.slice(n); } } lines.push(l);
+    let l = ""; for (const w of (raw.match(/[^ ]* |[^ ]+$/g) || [])) { if (l && wide(l + w.trimEnd()) > c.w) { lines.push(l.trimEnd()); l = w; } else l += w; while (wide(l) > c.w && l.length > 1) { let n = l.length - 1; while (n > 1 && wide(l.slice(0, n)) > c.w) n--; lines.push(l.slice(0, n)); l = l.slice(n); } } lines.push(l);
   }
   const lh = size * 1.32 + (c.line_space || 0), w = Math.max(0, ...lines.map(wide)); if (measure) return { width: Math.ceil(w), height: Math.ceil(lh * lines.length) };
   return { lines, lh, w, wide, sp };

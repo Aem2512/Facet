@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>deep test</title><style>body{background:#2b2d31;color:#eee;font:13px sans-serif;margin:6px}#m{position:fixed;left:-900px;top:0;width:400px;height:800px}div.p{display:inline-block;margin:3px;text-align:center;font-size:11px}div.p canvas{height:250px;border-radius:52px;background:#000;display:block}pre{margin:4px}</style><canvas id="m"></canvas><pre id="l"></pre><div id="p"></div><script src="/vendor/wasmoon.js"></script><script type="module">
+// designs with depth: what the editor shows is what the finished script face shows; still, tilted, always-on, waking
+import { Sim, parseFace } from "/js/sim.js"; import { NativeScreen } from "/js/native.js"; import { Maker } from "/js/maker/maker.js"; import { make, TYPES, settings, changed } from "/js/maker/parts.js";
+const L = document.getElementById("l"), log = (s) => { L.textContent += s + "\n"; }; let bad = 0, last = null; const ok = (c, m) => { if (!c) bad++; log((c ? "ok   " : "FAIL ") + m); }, nap = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const part = new URLSearchParams(location.search).get("part") || "a", logs = [], sim = new Sim((m) => { if (m.type === "log") logs.push(m.level + " " + m.msg); }), ed = new Sim(() => {}), mk = (window.mk = new Maker({ post: (m) => { if (m.type === "mk") last = window.last = JSON.parse(JSON.stringify(m)); if (m.type === "mkerror") log("ERROR " + m.msg); }, sim: ed, el: document.getElementById("m"), base: location.origin + "/" }));
+const show = (c, n) => { const d = document.createElement("div"), k = document.createElement("canvas"); k.width = c.width; k.height = c.height; k.getContext("2d").drawImage(c, 0, 0); d.className = "p"; d.append(k, n); document.getElementById("p").append(d); };
+const px = (c) => c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data, off = (a, b, lim = 40) => { const p = px(a), q = px(b); let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > lim) n++; return n; };
+const G = 9.81, unit = (x, y) => [x, y, Math.sqrt(1 - x * x - y * y)], U = unit(0, 0.4); let T = performance.now();
+const run = async (n, up = U) => { for (let i = 0; i < n; i++) { if (sim.lua) sim.lua.topic("sensor_accel", up[0] * G, up[1] * G, up[2] * G); sim.frame((T += 16.7)); if (i % 40 === 39) await nap(); } };
+const clock = (h, m, s = 20) => { const t = +new Date(2026, 11, 25, h, m, s); for (const x of [sim, ed]) { x.speed = 0; x.setNow(x === ed && part === "b" ? t + 999 : t); } return t; };      // the script glides on to the end of the second when the clock stands
+const want = (tilt) => { const c = document.createElement("canvas"); c.width = mk.W; c.height = mk.H; const s = mk.screen("wake", 4); s.n.tilt = tilt; s.n.power = mk.P.deep.power; s.n.render(c.getContext("2d", { willReadFrequently: true }), 0, true); return c; };
+if (part === "r") {                                                       // random parts with random depth, on every band
+  const one = (l) => l[Math.floor(Math.random() * l.length)], n = +(new URLSearchParams(location.search).get("n") || 24), left = Object.keys(TYPES).filter((t) => !["film", "tap", "image"].includes(t));
+  for (let k = 0; k < n; k++) {
+    const P = Maker.blank(one(["band11", "band9", "pro"])), names = []; P.aod.look = one(["hollow", "same", "dim"]); P.deep.power = 4 + Math.round(Math.random() * 28); await mk.boot;
+    for (let j = 0; j < 4; j++) {
+      const type = one(left), e = make(type, { x: 40 + Math.round(Math.random() * 130), y: 60 + Math.round(Math.random() * 380), deep: -100 + Math.round(Math.random() * 40) * 5 }); if ("solid" in e) { if (Math.random() < 0.4) e.solid = 60; if (Math.random() < 0.4) e.cast = 60; } names.push(type); P.wake.push(e);
+      for (let z = 0; z < 5; z++) { const r = one(settings(e, { W: 212, H: 520, fonts: mk.fonts, aod: false }).flatMap((g) => g.rows).filter((q) => ["slider", "pick", "switch"].includes(q.t) && !["x", "y", "kind", "blink", "fx", "smooth"].includes(q.k))); if (r) Object.assign(e, changed(e, r.k, r.t === "slider" ? r.min + Math.round((Math.random() * (r.max - r.min)) / r.step) * r.step : r.t === "pick" ? one(r.o)[0] : Math.random() < 0.5)); }
+      e.fx = "fx" in e ? "none" : undefined; if (type === "hand") e.smooth = false; if (e.spin === "second") e.spin = "minute";
+    }
+    if (!P.wake.some((e) => e.deep)) P.wake[0].deep = 50;
+    try {
+      await mk.open(P); clock(17, 28); const r = await mk.build(), g = await sim.open(r.bytes.slice().buffer, "r" + k); g(); clock(17, 28); await run(150); logs.splice(0).forEach((x) => log("     " + x));
+      const w = want(null), d = off(w, sim.canvas, 60); sim.setState("AOD"); await run(6); const a = mk.still("aod", ed.now()), da = off(a, sim.canvas, 60); sim.setState("ON"); if (d > 400 || da > 200) { show(w, names.join("+")); show(sim.canvas, "face"); window.bads = (window.bads || []).concat(JSON.stringify(P)); }
+      ok(d <= 400 && da <= 200, `${names.join("+")} ${P.dev}: ${d} and ${da} points differ, ${Math.round(r.bytes.length / 1024)} KB`);
+    } catch (x) { bad++; log("ERROR " + names.join("+") + " " + x.stack); }
+  }
+}
+const all = { r: () => [],  a: () => [["everything", [make("bg", { kind: "gradient", deep: -100, grad: { t: "line", a: 180, s: [["#10204a", 0], ["#e0567a", 60], ["#ffb35c", 100]] } }), make("shape", { kind: "circle", x: 150, y: 120, w: 70, h: 70, c1: "#ffe9b0", deep: -70, cast: 0 }), make("shape", { kind: "triangle", x: 60, y: 300, w: 220, h: 200, c1: "#3a3f7a", deep: -40 }),
+    make("time", { y: 210, size: 70, solid: 50, cast: 60 }), make("date", { y: 140, deep: 10 }), make("shape", { kind: "triangle", x: 150, y: 380, w: 260, h: 190, c1: "#161a3c", deep: 60, cast: 40 }), make("value", { y: 430, src: "steps", size: 26, deep: 90 }), make("ring", { y: 330, src: "stepsPct", size: 90, thick: 9, deep: 40, round: false })]]],
+  b: () => [["hands and icons", [make("dial", { deep: -60, dia: 200, y: 200, x: 106 }), make("hand", { src: "hour", y: 200, solid: 40 }), make("hand", { src: "minute", y: 200, solid: 40, deep: 20 }), make("hand", { src: "second", y: 200, deep: 60, cast: 50 }), make("weather", { y: 360, size: 50, deep: 50 }), make("bar", { y: 420, deep: -50, cast: 50 }), make("value", { y: 460, src: "temp", unit: "°", deep: 80, cast: 70, align: "left" }), make("time", { layout: "h1", x: 60, y: 60, size: 60, deep: 30, solid: 80, solidC: "#ff8d28" }), make("status", { y: 490, deep: 20 })]]] };
+try {
+  for (const [name, els] of all[part]()) {
+    const P = Maker.blank(); P.wake = els; await mk.open(P); clock(17, 28); sim.setValues({ steps: 5200 }); ed.setValues({ steps: 5200 });
+    ok(last && JSON.stringify(last.face).includes("Strength of Depth"), "the face has the settings for depth"); mk.pick(els[els.length - 2].id); ok(last.sel.groups.some((g) => g.name === "Depth"), "a part has a Depth section");
+    const t0 = performance.now(), r = await mk.build(); log(`${name}: ${Math.round(r.bytes.length / 1024)} KB, built in ${Math.round(performance.now() - t0)} ms`); for (const c of r.checks) log(`     ${c.ok ? "+" : "!"} ${c.msg}`);
+    const f = parseFace(r.bytes); ok(f.main && f.hasAod && f.title === "My Face", "a script face with its own always-on screen"); window.bytes = r.bytes;
+    const go = await sim.open(r.bytes.slice().buffer, "deep" + part); go(); clock(17, 28); await run(200);
+    { const w = want(null), n = off(w, sim.canvas); show(w, "editor"); show(sim.canvas, "face"); ok(n < 260, `still: ${n} points differ`); }
+    for (const [x, y, n] of [[-0.45, 0.4, "right down"], [0.45, 0.4, "left down"], [0, 0.85, "top up"]]) { await run(420); await run(26, unit(x, y)); let best = [1e9]; for (let a = -20; a <= 20; a++) for (let e = -2; e <= 2; e++) { const tl = y === 0.4 ? [a / 20, e / 10] : [e / 10, a / 20], d = off(want(tl), sim.canvas); if (d < best[0]) best = [d, tl]; } const still = off(want(null), sim.canvas); show(sim.canvas, n); ok(best[0] < 500 && still > 1500, `${n}: like the editor at ${best[1]} (${best[0]} points), moved ${still}`); }
+    for (const [h, m] of [[0, 5], [9, 41], [23, 59]]) { clock(h, m); await run(420); const n = off(want(null), sim.canvas); ok(n < 260, `${h}:${m}: ${n} points differ`); }
+    clock(17, 28); await run(420); sim.setState("AOD"); await run(10); { const w = mk.still("aod", ed.now()), n = off(w, sim.canvas); show(sim.canvas, "always-on"); ok(n < 60, `always-on: ${n} points differ`); }
+    sim.setState("ON"); await run(1); { const n = off(want(null), sim.canvas); ok(n < 260, `the first moment of waking is at rest: ${n}`); } await run(18); { const n = off(want(null), sim.canvas); show(sim.canvas, "waking"); ok(n > 1500, `then it swings: ${n}`); } await run(120); { const n = off(want(null), sim.canvas); ok(n < 260, `and settles: ${n}`); }
+    ok(!logs.length, "nothing logged" + (logs.length ? ": " + logs.slice(0, 4).join(" | ") : ""));
+    // the editor's own actions
+    mk.act("undo"); mk.act("byOrder"); await nap(30); ok(mk.P.wake.filter((e) => e.type === "time" || e.type === "hand").every((e) => !e.deep) && mk.P.wake.some((e) => e.deep > 0), "depth from the order: the time stays"); mk.act("flatten"); await nap(30); ok(!JSON.stringify(last.face).includes("Strength of Depth"), "taken away again"); const flat = parseFace((await mk.build()).bytes); ok(!flat.main, "without depth it's a native face as before");
+  }
+} catch (x) { bad++; log("ERROR " + x.stack); }
+log(bad ? bad + " problems" : "all good"); document.title = bad ? "bad" : "done";
+</script>

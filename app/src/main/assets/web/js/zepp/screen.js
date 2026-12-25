@@ -6,7 +6,7 @@ export class ZeppFace {
   }
   constructor(face, io) {
     this.face = face; this.io = io; this.list = []; this.info = { objects: 0, timers: 0, pics: 0, px: 0 }; this.waiting = 0; this.bitmap = null; this.dead = false;
-    const w = (this.w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }));
+    const w = (this.w = (globalThis.facetWorker || ((u) => new Worker(u, { type: "module" })))(new URL("./worker.js", import.meta.url)));
     w.onmessage = (m) => this.got(m.data);
     w.onerror = (e) => { io.log("error", e.message || "The face's script couldn't be started."); this.ready(); };
     if (face.script !== null) this.send({ t: "open", files: face.files, values: { ...io.values() }, code: face.script, app: face.appScript, store: io.load("zepp") }); else this.ready();

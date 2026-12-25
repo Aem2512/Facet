@@ -7,8 +7,10 @@ import { TYPES, SRC, OPEN, settings, setIcons, icons, make, modern, changed, act
 import { packFace } from "./pack.js";
 import { lighten, indexed } from "./light.js";
 import { TEMPLATES } from "./templates.js";
+import { DEEP, isDeep, deepen, slide, swing, script, nightRecords, packScript, UPDOWN } from "./deep.js";
 
 export const BANDS = { band11: ["Band 11 / 10", 212, 520], band9: ["Band 9 / 8", 192, 490], pro: ["Band Pro", 336, 480] };
+const FAR = "Below 0 is behind, above 0 is in front";
 const SCALE = { ring: ["size", "thick"], bar: ["w", "h"], shape: ["w", "h", "corner"], image: ["w", "h", "corner"], film: ["w", "h"], tap: ["w", "h"], hand: ["len", "tail", "wid", "hub"], dial: ["dia", "size", "l1", "w1", "l2", "w2", "numIn"], spot: ["size", "thick"] };
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const NEVER = ["bg", "spot", "tap"];                                     // can't be on the always-on screen
@@ -43,7 +45,7 @@ function live(screens, dev) {
     }
     return 0;
   };
-  for (const s of screens) f.screens.push({ bg: 0, elements: s.map((p) => { const ref = one(p); return { ref, kind: ref >>> 24, x: p.x, y: p.y }; }) });
+  for (const s of screens) f.screens.push({ bg: 0, elements: s.map((p) => { const ref = one(p); return { ref, kind: ref >>> 24, x: p.x, y: p.y, dz: p.dz }; }) });
   return f;
 }
 
@@ -60,14 +62,14 @@ export class Maker {
   get W() { return BANDS[this.P.dev][1]; }
   get H() { return BANDS[this.P.dev][2]; }
   static blank(dev = "band11") {
-    return { v: 1, id: uid() + uid(), face: "16764" + String(Math.floor(Math.random() * 1e5)).padStart(5, "0"), name: "My Face", dev: BANDS[dev] ? dev : "band11", wake: [], aod: { own: true, follow: true, look: "hollow", line: 2, color: null, els: [], gone: [] } };
+    return { v: 1, id: uid() + uid(), face: "16764" + String(Math.floor(Math.random() * 1e5)).padStart(5, "0"), name: "My Face", dev: BANDS[dev] ? dev : "band11", wake: [], aod: { own: true, follow: true, look: "hollow", line: 2, color: null, els: [], gone: [] }, deep: { ...DEEP } };
   }
   setFonts(l) { this.ownFonts = l; this.fonts.own(l); this.refresh(); }
   /** draft: the design comes with changes that weren't saved yet. */
   async open(json, draft) {
     await this.boot;
     const P = typeof json === "string" ? JSON.parse(json) : json, B = Maker.blank();
-    this.P = { ...B, ...P, aod: { ...B.aod, ...P.aod } };
+    this.P = { ...B, ...P, aod: { ...B.aod, ...P.aod }, deep: { ...B.deep, ...P.deep } };
     for (const e of this.P.wake) modern(e); for (const e of this.P.aod.els) if (e.link) modern(e.set, this.P.wake.find((w) => w.id === e.link)); else modern(e);
     for (const l of [this.P.wake, this.P.aod.els]) for (const e of l) if (TYPES[e.type]) for (const k in TYPES[e.type].d) if (e[k] === undefined) e[k] = copy(TYPES[e.type].d[k]);
     this.P.wake = this.P.wake.filter((e) => TYPES[e.type]);
@@ -103,7 +105,7 @@ export class Maker {
   pairs(e) { return (e.type === "group" ? e.els : [e]).filter((w) => !NEVER.includes(w.type)).map((w) => [w, this.P.aod.els.find((k) => k.link === w.id)]); }
   /** How a wake part looks on the always-on screen before any changes of its own. */
   base4(w) {
-    const { line: ln, color } = this.P.aod, look = w.nl && w.nl !== "auto" ? w.nl : this.P.aod.look, o = { fx: "none" };
+    const { line: ln, color } = this.P.aod, look = w.nl && w.nl !== "auto" ? w.nl : this.P.aod.look, o = { fx: "none", deep: 0, solid: 0, cast: 0 };
     if (w.type === "shape" && w.look === "fill" && !w.grad && /^#0{3,6}$/.test(w.c1)) return o;                  // hides what is behind it: stays as it is
     const texty = ["time", "date", "ampm", "text", "value"].includes(w.type);
     // thin strokes have no inside: small texts stay filled, but quieter
@@ -142,7 +144,7 @@ export class Maker {
 
   // ------------------------------------------------------------------ pictures, fonts
   env(aod, q) {
-    return { W: this.W, H: this.H, aod, q, full: !!this.full, fonts: this.fonts, asset: (i) => { const a = i && this.assets.get(i); return a && a.c ? a.c : null; }, sample: (s) => { const v = this.sim.source(s); return v === undefined ? 0 : v; } };
+    return { W: this.W, H: this.H, aod, q, full: !!this.full, script: !aod && isDeep(this.P), raw: aod && isDeep(this.P), fonts: this.fonts, asset: (i) => { const a = i && this.assets.get(i); return a && a.c ? a.c : null; }, sample: (s) => { const v = this.sim.source(s); return v === undefined ? 0 : v; } };
   }
   loadAsset(i) {
     if (!i) return Promise.resolve();
@@ -182,8 +184,8 @@ export class Maker {
 
   // ------------------------------------------------------------------ drawing
   draw1(e, aod, q) {
-    const { x, y, id, name, hidden, lock, link, set, g, nl, ...look } = e, now = SRC[e.src] ? this.sim.source(SRC[e.src].src) : 0, val = e.type === "value" ? String(now).length : e.type === "ring" ? (this.full ? "all" : now)
-      : e.type === "spot" ? (this.full ? "all" : (e.opts || []).map((o) => { const k = OPEN.find((x) => x.id === o); return k ? [k.arc, k.val].map((a) => (SRC[a] ? this.sim.source(SRC[a].src) : "")).join() : ""; }).join()) : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
+    const { x, y, id, name, hidden, lock, link, set, g, nl, deep, solid, solidC, cast, ...look } = e, sc = isDeep(this.P) ? 1 : 0, now = SRC[e.src] ? this.sim.source(SRC[e.src].src) : 0, val = e.type === "value" ? String(now).length : e.type === "ring" ? (this.full ? "all" : now)
+      : e.type === "spot" ? (this.full ? "all" : (e.opts || []).map((o) => { const k = OPEN.find((x) => x.id === o); return k ? [k.arc, k.val].map((a) => (SRC[a] ? this.sim.source(SRC[a].src) : "")).join() : ""; }).join()) : 0, k = `${id}${aod ? "a" : "w"}`, key = `${q}|${sc}|${this.fonts.v}|${this.P.dev}|${val}|${JSON.stringify(look)}`;
     let c = this.cache.get(k);
     if (!c || c.key !== key) {
       let r = null, bad = null; try { r = TYPES[e.type].make(e, this.env(aod, q)); } catch (x) { console.error(x); bad = x; }
@@ -199,7 +201,8 @@ export class Maker {
       const r = this.draw1(e, aod, q);
       if (!r) continue;
       const cx = r.fixed ? this.W / 2 : Math.round(e.x), cy = r.fixed ? this.H / 2 : Math.round(e.y);
-      for (const p of r.parts) out.push({ ...p, x: Math.round(p.x + cx), y: Math.round(p.y + cy), of: e.id });
+      const far = !aod && e.type === "bg" && e.deep ? this.wider(r.parts, e.deep) : r.parts;
+      for (const p of aod ? far : deepen(e, far, this.P.deep.power)) out.push({ ...p, x: Math.round(p.x + cx), y: Math.round(p.y + cy), of: e.id });
       boxes.set(e.id, { x: r.box[0] + cx, y: r.box[1] + cy, w: r.box[2] - r.box[0], h: r.box[3] - r.box[1], cx, cy, ghost: r.ghost, area: r.area, fixed: r.fixed });
     }
     for (const [id, l] of this.groups(state)) {
@@ -208,6 +211,25 @@ export class Maker {
       boxes.set(id, { x, y, w, h, cx: x + w / 2, cy: y + h / 2, of: l.map((e) => e.id) });
     }
     return { parts: out, boxes };
+  }
+  /** A background that moves needs more picture than the screen shows. */
+  wider(parts, deep) {
+    const m = Math.ceil((this.P.deep.power * Math.abs(deep)) / 100) + 1, k = `${m}`;
+    return parts.map((p) => { if (!p.c.wide || p.c.wide.k !== k) { const c = canvas(this.W + 2 * m, this.H + 2 * m), g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(p.c, 0, 0, c.width, c.height); p.c.wide = { k, c }; } return { ...p, c: p.c.wide.c, x: p.x - m, y: p.y - m }; });
+  }
+  /** Shows the depth for a moment without tilting the phone; the phone's own tilt counts too. */
+  sway(ms = 2600) { this.swayTo = performance.now() + ms; this.swayMs = ms; }
+  /** The phone's own movement, taken the way the finished face takes the band's. */
+  feel(a) {
+    const g = Math.hypot(a.x || 0, a.y || 0, a.z || 0); if (g < 0.001) return; const x = a.x / g, y = a.y / g, t = performance.now(), dt = Math.min(200, t - (this.felt || t)); this.felt = t; if (!this.level) this.level = [x, y];
+    const kr = 1 - Math.exp(-dt / 2600), kt = 1 - Math.exp(-dt / 80), L = this.level, T = this.tilt || [0, 0], lim = (v) => Math.max(-1, Math.min(1, v)); L[0] += (x - L[0]) * kr; L[1] += (y - L[1]) * kr; this.lean(T[0] + (lim(1.9 * (x - L[0])) - T[0]) * kt, T[1] + (lim(-1.9 * (y - L[1])) - T[1]) * kt);
+  }
+  lean(x, y) { this.tilt = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))]; }
+  /** The tilt parts are drawn with, or null when nothing has depth. */
+  leaning(t) {
+    if (this.state !== "wake" || !isDeep(this.P)) return null;
+    const left = (this.swayTo || 0) - t, a = this.fingers.size ? [0, 0] : this.tilt || [0, 0]; if (left <= 0) return a;
+    const s = 1 - left / this.swayMs, w = Math.sin(Math.PI * s) ** 0.6; return [Math.max(-1, Math.min(1, a[0] + w * Math.sin(s * 4 * Math.PI))), Math.max(-1, Math.min(1, a[1] + w * 0.7 * Math.sin(s * 2 * Math.PI)))];
   }
   io(now) { const s = now ? Object.create(this.sim, { now: { value: () => now } }) : this.sim; return { log: () => {}, source: (k) => s.source(k), smooth: (a, b, c) => s.smooth(a, b, c), slot: () => 0 }; }
   screen(state, q, now) {
@@ -231,6 +253,7 @@ export class Maker {
   frame(t) {
     if (!this.active || !this.P || !this.cur) return;
     const g = this.shot.getContext("2d", { willReadFrequently: true });
+    this.cur.n.tilt = this.leaning(t); this.cur.n.power = this.P.deep.power;
     if (this.cur.n.render(g, t, this.force)) this.dirty = true;
     this.force = false;
     if (this.dirty) { this.dirty = false; this.paint(); }
@@ -375,6 +398,7 @@ export class Maker {
     if (k === "name") { this.commit("name" + e.id); const t = String(v || "").trim().slice(0, 40); if (e.type === "group") { this.P.gn = this.P.gn || {}; if (t) this.P.gn[e.id.slice(2)] = t; else delete this.P.gn[e.id.slice(2)]; } else { const r = e.link ? this.P.wake.find((w) => w.id === e.link) : (this.state === "wake" ? this.P.wake : this.P.aod.els).find((w) => w.id === e.id); if (t) r.name = t; else delete r.name; } this.tell(true); this.save(); return; }
     if (k === "night.on") { this.commit(); this.onNight(this.pairs(e).map(([w]) => w.id), v); this.tell(true); this.save(); return; }
     if (k === "night.look") { this.commit(); for (const [w] of this.pairs(e)) this.P.wake.find((x) => x.id === w.id).nl = v; this.tell(true); this.save(); return; }
+    if (e.type === "group" && k === "deep") { this.commit("deep" + e.id); this.putAll(Object.fromEntries(e.els.filter((w) => "deep" in TYPES[w.type].d).map((w) => [w.id, { deep: v }])), true); this.sway(); this.save(); return; }
     if (e.type === "group") return;
     if (k === "assets" && !arguments[2]) { this.spread([].concat(v || [])).then((r) => { if (r.ms) this.set("ms", r.ms); this.set("assets", r.assets, true); }).catch((x) => this.post({ type: "mkerror", msg: x.message })); return; }
     this.commit(k + e.id);
@@ -382,11 +406,11 @@ export class Maker {
     if (k === "asset" || k === "assets") { const l = [].concat(v || []); Promise.all(l.map((i) => this.loadAsset(i))).then(() => { const a = this.assets.get(l[0]); if (a && a.c && ["image", "film"].includes(e.type)) { const r = a.c.width / a.c.height, w = Math.min(this.W, Math.max(e.w, e.h) * Math.min(1, r)); this.put(e.id, { w: Math.round(w), h: Math.round(w / r) }); } this.refresh(); this.tell(true); this.save(); }); }
     if (k === "kind" && v === "gradient" && e.type === "bg" && !e.grad) o.grad = copy(TYPES.bg.d.grad);
     if (k === "font") this.fonts.load(v).then(() => { this.refresh(); this.tell(true); }).catch((x) => this.post({ type: "mkerror", msg: x.message }));
-    const live = typeof v === "number" || k === "grad"; this.put(e.id, o, live); if (!live) this.tell(true); this.save();
+    const live = typeof v === "number" || k === "grad"; this.put(e.id, o, live); if (["deep", "solid", "solidC", "cast"].includes(k)) this.sway(); if (!live) this.tell(true); this.save();
   }
   setFace(k, v) {
     this.commit("face" + k); const P = this.P;
-    if (k === "name") P.name = String(v).slice(0, 40); else if (k === "dev" && BANDS[v] && v !== P.dev) { const a = [this.W, this.H]; P.dev = v; const sx = this.W / a[0], sy = this.H / a[1]; for (const l of [P.wake, P.aod.els.map((e) => (e.link ? e.set : e))]) for (const e of l) { if (e.x !== undefined) e.x = Math.round(e.x * sx); if (e.y !== undefined) e.y = Math.round(e.y * sy); } } else if (k in P.aod) P.aod[k] = v;
+    if (k === "name") P.name = String(v).slice(0, 40); else if (k === "dev" && BANDS[v] && v !== P.dev) { const a = [this.W, this.H]; P.dev = v; const sx = this.W / a[0], sy = this.H / a[1]; for (const l of [P.wake, P.aod.els.map((e) => (e.link ? e.set : e))]) for (const e of l) { if (e.x !== undefined) e.x = Math.round(e.x * sx); if (e.y !== undefined) e.y = Math.round(e.y * sy); } } else if (k.startsWith("deep.")) { P.deep[k.slice(5)] = v; this.sway(); } else if (k in P.aod) P.aod[k] = v;
     if (k === "ghost") this.ghost = v;
     this.sync(); this.refresh(typeof v === "number"); this.tell(typeof v !== "number"); this.save();
   }
@@ -423,6 +447,9 @@ export class Maker {
   act(name, arg) {
     const P = this.P; if (!P) return; let arg2 = null; if (name === "nudge" || name === "by" || name === "turn") { arg2 = arg; arg = null; } if (name === "undo") return this.undo(); if (name === "redo") return this.redo();
     if (name === "select") return this.pick(arg || null);
+    if (name === "sway") { this.sway(); return; }
+    if (name === "byOrder") { this.commit(); this.byOrder(); this.refresh(); this.sway(3600); this.tell(true); this.save(); return; }
+    if (name === "flatten") { this.commit(); for (const e of P.wake) for (const k of ["deep", "solid", "cast"]) if (k in e) e[k] = 0; this.refresh(); this.tell(true); this.save(); return; }
     if (name === "grouped") { const g = this.gid; this.gid = null; if (g && this.groups().has(g)) this.pick(g); return; }
     const team = name !== "copyWake" && this.group(arg || this.sel || ""); if (team) return this.actAll(name, team, arg2);
     if (name === "nightCopy") { const f = this.find(); if (!f) return; this.commit(); const p = this.pairs(f); this.onNight(p.map(([w]) => w.id), true); for (const [w] of p) this.P.aod.els.find((k) => k.link === w.id).set = {}; this.tell(true); this.save(); return; }
@@ -435,6 +462,12 @@ export class Maker {
       this.commit(); const R = this.P.dev === "pro" ? 150 : this.W / 2, g = document.createElement("canvas").getContext("2d"); g.font = this.fonts.css(eff); const m = g.measureText("0"), r = Math.round((R - 9 - (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 2) * 10) / 10, top = name === "edgeTop"; this.put(id, { bend: top ? r : -r, rot: 0, x: Math.round(this.W / 2), y: Math.round(top ? R - r : this.H - R + r) });
     } else return;
     this.sync(); this.need().then(() => { this.refresh(); this.tell(true); this.save(); });
+  }
+
+  /** Depth from the order of the layers: the back goes far, the front comes near, the time stays still and readable. */
+  byOrder() {
+    const l = this.P.wake.filter((e) => !e.hidden && "deep" in TYPES[e.type].d), t = l.findIndex((e) => e.type === "time" || e.type === "dial" || e.type === "hand"), mid = t < 0 ? (l.length - 1) / 2 : t, unit = new Map();
+    l.forEach((e, i) => { if (e.g && unit.has(e.g)) { e.deep = unit.get(e.g); return; } let d = i === t ? 0 : i < mid ? -Math.round((((mid - i) / Math.max(1, mid)) * 90 + 10) / 5) * 5 : Math.round((((i - mid) / Math.max(1, l.length - 1 - mid)) * 60 + 15) / 5) * 5; if (e.type === "time" || e.type === "dial" || e.type === "hand") d = 0; if (e.type === "bg") d = -100; e.deep = d; if (e.g) unit.set(e.g, d); });
   }
 
   /** The same for a whole group. */
@@ -474,9 +507,11 @@ export class Maker {
     const own = e && !aod ? this.pairs(e) : [], nights = own.length ? [{ name: "Always-On", rows: [{ k: "night.on", t: "switch", l: "On Always-On Too", s: P.aod.own ? null : "The face has no always-on screen of its own yet: Face, Always-On", v: own.some(([, c]) => c && !c.hidden) },
       ...(own.some(([, c]) => c && !c.hidden) ? [{ k: "night.look", t: "pick", l: "Looks", o: [["auto", "As Set for the Face"], ["hollow", "Hollow"], ["same", "The Same"], ["dim", "Dimmed"]], v: own[0][0].nl || "auto" }] : []),
       ...(own.some(([, c]) => c && edited(c)) ? [{ k: "@nightCopy", t: "do", l: "Copy to Always-On Again", s: "Its copy there has changes of its own", ask: "The copy on the always-on screen has changes of its own. Copying again replaces them." }] : [])] }] : [];
-    const gang = () => [{ name: "Group", rows: [bond("Parts", tied), { k: "@align", t: "acts", l: "Line Up", o: [["centerX", "Middle Across"], ["centerY", "Middle Down"]], v: null }, { k: "@ungroup", t: "do", l: "Ungroup", v: null }] }, ...nights];
+    const gang = () => [{ name: "Group", rows: [bond("Parts", tied), { k: "@align", t: "acts", l: "Line Up", o: [["centerX", "Middle Across"], ["centerY", "Middle Down"]], v: null }, { k: "@ungroup", t: "do", l: "Ungroup", v: null }] }, ...(aod ? [] : [{ name: "Depth", rows: [{ k: "deep", t: "slider", l: "Distance", min: -100, max: 100, step: 5, u: "", s: FAR, v: (e.els.find((w) => w.deep) || {}).deep || 0 }] }]), ...nights];
     const fill = (s) => ({ name: s.name, rows: s.rows.map((r) => ({ ...r, v: r.k === "curve" ? (e.bend ? Math.round(5000 / e.bend) : 0) : r.k === "paint" ? (e.grad ? e.grad.t : "none") : r.k === "grad" ? e.grad.s : r.k.startsWith("grad.") ? e.grad[r.k.slice(5)] ?? { a: 180, x: 50, y: 50 }[r.k.slice(5)] ?? null : e[r.k] ?? null, own: !!(e.set && r.k in e.set) })) });
-    const face = [{ k: "face.name", t: "text", l: "Name", v: P.name }, { k: "face.dev", t: "pick", l: "Band", o: Object.entries(BANDS).map(([k, v]) => [k, v[0]]), v: P.dev }];
+    const face = [{ k: "face.name", t: "text", l: "Name", v: P.name }, { k: "face.dev", t: "pick", l: "Band", o: Object.entries(BANDS).map(([k, v]) => [k, v[0]]), v: P.dev },
+      ...(isDeep(P) ? [{ k: "face.deep.power", t: "slider", l: "Strength of Depth", min: 4, max: 32, step: 1, u: " px", v: P.deep.power }, { k: "face.deep.swing", t: "switch", l: "Swing on Waking", s: "The layers swing once when the screen comes on", v: P.deep.swing }, { k: "@flatten", t: "do", l: "Take All Depth Away", ask: "Every part goes back to being flat." }] : []),
+      ...(P.wake.length > 1 ? [{ k: "@byOrder", t: "do", l: "Depth from the Order of Layers", s: "The back goes far, the front comes near, the time stays still", ask: P.wake.some((w) => w.deep) ? "This replaces the distances you set." : null }] : [])];
     const night = [{ k: "face.own", t: "switch", l: "Own Always-On Screen", s: "Off: the band shows its own clock", v: P.aod.own }, ...(P.aod.own ? [{ k: "face.follow", t: "switch", l: "Follow Wake", s: "New parts appear here too, at the same place", v: P.aod.follow }, { k: "face.look", t: "pick", l: "Copied Parts Are", o: [["hollow", "Hollow"], ["same", "The Same"], ["dim", "Dimmed"]], v: P.aod.look }, ...(P.aod.look === "hollow" ? [{ k: "face.line", t: "slider", l: "Outline", min: 0.5, max: 6, step: 0.5, u: "", v: P.aod.line }] : []), { k: "face.color", t: "color", l: "One Colour for All", none: true, v: P.aod.color }, { k: "face.ghost", t: "switch", l: "Show Wake Behind", s: "Only here, to line things up", v: this.ghost }, { k: "@copyWake", t: "do", l: "Copy Everything from Wake Again", ask: P.aod.els.some((k) => !k.link || edited(k)) ? "Parts you changed on the always-on screen go back to how they are on wake." : null }] : [])];
     this.post({ type: "mk", id: P.id, name: P.name, state: this.state, undo: this.hist.length > 0, redo: this.next.length > 0, edited: this.edited, layers: front, bond: opts.length > 1 ? bond("Group Parts", []) : null, face, night, own: P.aod.own,
       sel: e && e.type === "group" ? { id: e.id, type: "group", name: this.groupName(e.id), icon: "", linked: false, changed: false, lock: e.lock, only: false, turn: false, groups: gang() } : e ? { id: e.id, type: e.type, name: title(e), icon: iconOf(e), linked: !!e.link, changed: !!(e.set && Object.keys(e.set).length), lock: !!e.lock, only: aod && !e.link, turn: this.turns(e), rot: Math.round(e.rot || 0), groups: [...settings(e, env).map(fill), ...nights].map((s) => (s.name === "Place" && opts.length > 1 ? { name: s.name, rows: [bond(this.groupOf(e.id) ? "In a Group With" : "Group With", tied), ...s.rows] } : s)) } : null });
@@ -502,7 +537,7 @@ export class Maker {
     await this.need(); this.full = true; try { return await this.finish(); } finally { this.full = false; this.refresh(); }
   }
   async finish() {
-    const P = this.P, checks = this.check();
+    const P = this.P, checks = this.check(), deep = isDeep(P);
     const im = (c) => (c.im = c.im && c.im.v === c.width * 1e4 + c.height ? c.im : { v: c.width * 1e4 + c.height, w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
     // many large pictures for one value, like the steps of a ring: one byte a pixel is enough for their few colours. Rings that look the same share theirs.
     const shared = new Map(), few = (l) => {
@@ -516,23 +551,23 @@ export class Maker {
         const w = 2 * Math.max(p.px, p.c.width - p.px), h = 2 * Math.max(p.py, p.c.height - p.py), c = canvas(w, h); c.getContext("2d", { willReadFrequently: true }).drawImage(p.c, w / 2 - p.px, h / 2 - p.py);
         return { ...p, c, im: im(c), px: w / 2, py: h / 2, x: p.x + p.px - w / 2, y: p.y + p.py - h / 2 };
       }
-      if (p.t === "img") return { t: "img", x: p.x, y: p.y, im: im(p.c) };
+      if (p.t === "img") return { t: "img", x: p.x, y: p.y, im: im(p.c), dz: p.dz };
       if (p.t === "slot") return { t: "slot", x: p.x, y: p.y, options: p.options.map((o) => ({ ...o, icon: im(o.icon), ring: im(o.ring), parts: o.parts.map(out) })) };
-      if (p.t === "list" && p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4) { const z = few(p.frames); if (z) return { ...p, frames: z }; }
+      if (p.t === "list" && !(deep && night) && p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4) { const z = few(p.frames); if (z) return { ...p, frames: z }; }
       const q = { ...p }; if (p.c) q.im = im(p.c); if (p.frames) q.frames = p.frames.map(im); if (p.unit) q.unit = im(p.unit); return q;
     };
-    const screens = [], W = this.W, H = this.H, heavy = new Map(), rest = () => new Promise((r) => setTimeout(r)), raw = (c) => ({ w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
+    let night = false; const screens = [], W = this.W, H = this.H, heavy = new Map(), rest = () => new Promise((r) => setTimeout(r)), raw = (c) => ({ w: c.width, h: c.height, rgba: c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data });
     const large = (p) => p.t === "anim" && (p.tail > 0 || p.frames.length * p.frames[0].width * p.frames[0].height >= 6e4), films = this.compile("wake", 4).parts.filter(large).length;
     for (const s of P.aod.own ? ["wake", "aod"] : ["wake"]) {
-      const l = [];
+      const l = []; night = s === "aod";
       for (const p of this.compile(s, 4).parts) {
         const area = [p.c, p.unit, ...(p.frames || [])].reduce((n, c) => n + (c ? c.width * c.height : 0), 0), root = (this.all(s).find((e) => e.id === p.of) || {}); heavy.set(root.link || p.of, (heavy.get(root.link || p.of) || 0) + area);
         if (large(p)) {
           const pics = new Map(), z = await lighten({ frames: p.frames.map((c) => pics.get(c) || pics.set(c, raw(c)).get(c)), ms: p.ms, x: p.x, y: p.y, tail: p.tail }, { W, H, R: P.dev === "pro" ? 48 : W / 2, room: (p.free ? 2.4e6 : 1.6e6) / films, free: p.free, rest });
           if (!z) continue;
-          if (z.still) { const f = canvas(z.still.w, z.still.h); f.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(z.still.rgba), z.still.w, z.still.h), 0, 0); const k = inked(f); if (k) l.push(out({ t: "img", c: crop(f, k), x: z.still.x + k[0], y: z.still.y + k[1] })); }
+          if (z.still) { const f = canvas(z.still.w, z.still.h); f.getContext("2d", { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(z.still.rgba), z.still.w, z.still.h), 0, 0); const k = inked(f); if (k) l.push(out({ t: "img", c: crop(f, k), x: z.still.x + k[0], y: z.still.y + k[1], dz: p.dz })); }
           if (z.frames.length) {
-            l.push({ t: "anim", frames: z.frames, ms: z.ms, repeat: p.repeat, x: z.x, y: z.y }); const n = Math.round(z.fps), kb = Math.round(z.bytes / 1024), slow = z.flow > 7e5 || z.fps * z.frames[0].w * z.frames[0].h > 1.9e6;
+            l.push({ t: "anim", frames: z.frames, ms: z.ms, repeat: p.repeat, x: z.x, y: z.y, dz: p.dz }); const n = Math.round(z.fps), kb = Math.round(z.bytes / 1024), slow = z.flow > 7e5 || z.fps * z.frames[0].w * z.frames[0].h > 1.9e6;
             checks.push(slow ? { ok: false, msg: `${title(root)}: ${n} pictures a second, ${kb} KB. This may stutter on the band. A smaller size or fewer pictures a second run smoother.` } : { ok: true, msg: `${title(root)}: made light for the band, ${n} pictures a second, ${kb} KB.` });
           }
           continue;
@@ -540,13 +575,20 @@ export class Maker {
         if (p.t !== "img") { l.push(out(p)); continue; }
         // only the part of a fixed picture that is on the screen and not empty
         const k = inked(p.c); if (!k) continue;
-        const x0 = Math.max(0, p.x + k[0]), y0 = Math.max(0, p.y + k[1]), x1 = Math.min(W, p.x + k[0] + k[2]), y1 = Math.min(H, p.y + k[1] + k[3]);
-        if (x1 > x0 && y1 > y0) l.push(out({ t: "img", c: crop(p.c, [x0 - p.x, y0 - p.y, x1 - x0, y1 - y0]), x: x0, y: y0 }));
+        const m = Math.ceil(Math.abs(p.dz || 0) * P.deep.power) + (p.dz ? 1 : 0), x0 = Math.max(-m, p.x + k[0]), y0 = Math.max(-m, p.y + k[1]), x1 = Math.min(W + m, p.x + k[0] + k[2]), y1 = Math.min(H + m, p.y + k[1] + k[3]);      // what depth can slide into view stays
+        if (x1 > x0 && y1 > y0) l.push(out({ t: "img", c: crop(p.c, [x0 - p.x, y0 - p.y, x1 - x0, y1 - y0]), x: x0, y: y0, dz: p.dz }));
       }
       screens.push(l);
     }
-    const bytes = packFace({ id: P.face, title: P.name.trim() || "My Face", preview: im(this.still("wake")), screens });
-    const f = parseFace(bytes); if (f.warnings.length || f.screens[0].elements.length !== screens[0].length) throw new Error("The finished face didn't pass its own check. " + (f.warnings[0] || ""));
+    const title0 = P.name.trim() || "My Face"; let bytes;
+    if (deep) {
+      // the motion sensor only answers scripts: the same parts, moved by one
+      const n = script(screens[0], { W, H, power: P.deep.power, swing: P.deep.swing }), big = screens[0].filter((p) => p.dz).reduce((k, p) => { const f = p.im || (p.frames && p.frames[0]) || { w: 0, h: 0 }; return k + Math.min(W * H, f.w * f.h * (p.t === "num" ? p.digits : 1)); }, 0) / (W * H), odd = P.wake.filter((e) => !e.hidden && ["tap", "spot"].includes(e.type));
+      bytes = packScript({ id: P.face, title: title0, files: n.files, recs: P.aod.own ? nightRecords(screens[1]) : [], preview: im(this.still("wake")) });
+      checks.push(big > 5 ? { ok: false, msg: "Many large parts move at once. A real Band 11 showed about 50 pictures a second with five full screens; fewer or smaller parts run smoother." } : { ok: true, msg: "Depth: the parts slide when the wrist tilts." });
+      if (odd.length) checks.push({ ok: false, msg: `${odd.map(title).slice(0, 3).join(", ")}: with depth, nothing on the band opens by a tap, and an editable part keeps its first choice.` });
+    } else bytes = packFace({ id: P.face, title: title0, preview: im(this.still("wake")), screens });
+    const f = parseFace(bytes); if (f.warnings.length || (deep ? !f.main || (P.aod.own && screens[1].length && f.screens[1].elements.length !== screens[1].length) : f.screens[0].elements.length !== screens[0].length)) throw new Error("The finished face didn't pass its own check. " + (f.warnings[0] || ""));
     // the biggest faces known to install are about 3 MB
     const mb = bytes.length / 1048576, top = [...heavy].sort((a, b) => b[1] - a[1])[0], most = top && [...P.wake, ...this.all("aod")].find((e) => e.id === top[0]);
     const size = mb < 0.95 ? `${Math.max(1, Math.round(mb * 1024))} KB` : `${mb.toFixed(1)} MB`;

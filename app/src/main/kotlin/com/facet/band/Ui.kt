@@ -109,7 +109,6 @@ import io.github.tianli0.coui17.patterns.ChoiceEntry
 import io.github.tianli0.coui17.patterns.LocalBottomBarSpace
 import io.github.tianli0.coui17.patterns.LocalIsDarkTheme
 import io.github.tianli0.coui17.patterns.ThemeMode
-import io.github.tianli0.coui17.patterns.floatingHalo
 import io.github.tianli0.coui17.patterns.pageContainerColor
 
 enum class Tab { Band, Faces, Data, Settings }
@@ -417,9 +416,7 @@ private fun ActionButton(label: String, icon: ImageVector, twice: Boolean, onTap
     Row(
         Modifier
             .graphicsLayer { scaleX = press; scaleY = press }
-            .floatingHalo(shape)
-            .clip(shape)
-            .background(COUITheme.colorScheme.surfaceContainer)
+            .glass(shape)
             .pointerInput(twice) {
                 detectTapGestures(
                     onPress = { down = true; tryAwaitRelease(); down = false },

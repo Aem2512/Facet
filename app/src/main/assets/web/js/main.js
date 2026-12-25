@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Sim, readFace, previewCanvas } from "./sim.js";
 import { decodeTga, pictureInfo } from "./zepp/tga.js";
+import { unzip } from "./zepp/face.js";
 import { Stage } from "./scene.js";
 import { Maker } from "./maker/maker.js";
 
@@ -122,7 +123,7 @@ function onTilt(e) {
   const lim = (v, m) => m * Math.tanh(v / m);
   stage.gx.to = lim((db * Math.PI) / 180, 0.3) * 0.75; stage.gy.to = lim((dg * Math.PI) / 180, 0.38) * 0.8;
 }
-function onAccel(e) { const a = e.accelerationIncludingGravity; if (a && topics.has("sensor_accel") && sim.lua && sim.state === "ON") sim.lua.topic("sensor_accel", a.x || 0, a.y || 0, a.z || 0); }
+function onAccel(e) { const a = e.accelerationIncludingGravity; if (a && maker.active && motion) maker.feel(a); if (a && topics.has("sensor_accel") && sim.lua && sim.state === "ON") sim.lua.topic("sensor_accel", a.x || 0, a.y || 0, a.z || 0); }
 startMotion();
 
 // ------------------------------------------------------------------ for the app
@@ -140,7 +141,7 @@ let opening = 0;
 const b64bytes = (b) => { let s = ""; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
 
 window.Facet = {
-  sim, stage, maker,
+  sim, stage, maker, unzip,
   // ---- the face maker (js/maker)
   mkOpen(json, top, bottom, draft) { maker.ins = { t: top, b: bottom }; maker.open(json, draft).catch((e) => post({ type: "mkerror", msg: String(e.message || e) })); },
   mkNew(id, dev, name) { return maker.boot.then(() => maker.fresh(id, dev, name)).then((P) => post({ type: "mknew", id: P.id, name: P.name, json: JSON.stringify(P) })); },

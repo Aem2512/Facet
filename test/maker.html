@@ -49,7 +49,7 @@ try {
     const P = Maker.blank(pickOne(["band11", "band11", "band9", "pro"])); P.aod.look = pickOne(["hollow", "same", "dim"]); const names = [];
     for (let j = 0; j < 3; j++) {
       const type = pickOne(Object.keys(TYPES)), e = make(type, { x: 40 + Math.random() * 130, y: 60 + Math.random() * 380 }); names.push(type); P.wake.push(e); mk.P = mk.P || P;
-      for (let z = 0; z < 6; z++) { const rows = settings(e, { W: 212, H: 520, fonts: mk.fonts, aod: false }).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets"].includes(r.k)), r = pickOne(rows); if (!r) continue;
+      for (let z = 0; z < 6; z++) { const rows = settings(e, { W: 212, H: 520, fonts: mk.fonts, aod: false }).flatMap((g) => g.rows).filter((r) => r.k && r.k[0] !== "@" && !["asset", "assets", "deep", "solid", "cast"].includes(r.k)), r = pickOne(rows); if (!r) continue;
         const v = r.t === "slider" ? r.min + Math.round((Math.random() * (r.max - r.min)) / r.step) * r.step : r.t === "pick" ? pickOne(r.o)[0] : r.t === "switch" ? Math.random() < 0.5 : r.t === "color" ? pickOne(["#ff0044", "#00ffaa", "#3355ff", r.none ? null : "#ffffff"]) : r.t === "font" ? pickOne(mk.fonts.list).id : r.t === "icon" ? pickOne(["heart", "bolt", "mosque", "sun"]) : r.t === "multi" ? r.o.filter(() => Math.random() < 0.3).map((o) => o[0]) : r.t === "text" ? pickOne(["İğş 42", "%", "°", "A\nB", "", "Çok uzun bir yazı"]) : r.t === "stops" ? Array.from({ length: 2 + Math.floor(Math.random() * 4) }, () => [pickOne(["#ff0044", "#00ffaa", "#3355ff", "#ffd60a"]), Math.random() * 100]) : null;
         if (r.k !== "x" && r.k !== "y") Object.assign(e, changed(e, r.k, v)); }
     }

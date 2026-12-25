@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -60,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -88,6 +88,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.GradientStrokeStyle
+import io.github.suqi8.coui.kmp.basic.HighlightedIconButtonDefaults
+import io.github.suqi8.coui.kmp.basic.MaterialShadowEdgeDefaults
+import io.github.suqi8.coui.kmp.basic.materialShadowEdge
+import io.github.tianli0.coui17.patterns.floatingHalo
+import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.layout.SheetCloseCapsule
@@ -150,7 +156,13 @@ fun GreySheet(show: Boolean, title: String?, onDismissRequest: () -> Unit, conte
 
 /** A round button that leaves air to its neighbours. */
 @Composable
-fun RoundKey(icon: @Composable () -> Unit, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 36.dp, fill: Color = COUITheme.colorScheme.surfaceContainer, enabled: Boolean = true) {
+fun RoundKey(icon: @Composable () -> Unit, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 36.dp, fill: Color? = null, enabled: Boolean = true) {
+    // ColorOS 17's own glass key, only smaller; a filled one keeps its colour
+    if (fill == null) {
+        val seen by animateFloatAsState(if (enabled) 1f else 0.38f, tween(180), label = "enabled")
+        HighlightedIconButton(onClick = onClick, modifier = modifier.graphicsLayer { alpha = seen }.semantics { contentDescription = label }, size = size, enabled = enabled) { icon() }
+        return
+    }
     val seen by animateFloatAsState(if (enabled) 1f else 0.38f, tween(180), label = "enabled")
     Box(
         modifier.size(size).graphicsLayer { alpha = seen }.clip(CircleShape).background(fill).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -161,6 +173,19 @@ fun RoundKey(icon: @Composable () -> Unit, label: String, onClick: () -> Unit, m
 @Composable
 fun RoundKey(symbol: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 36.dp, enabled: Boolean = true, tint: Color = COUITheme.colorScheme.onSurface) =
     RoundKey({ Symbol(symbol, size = size * 0.55f, tint = tint) }, label, onClick, modifier, size, enabled = enabled)
+
+/**
+ * ColorOS 17's glass for what floats over the band: the fill, the lit rim and the soft halo of the library's own round
+ * keys, for any capsule. Nothing is blurred behind it: the band is drawn anew all the time, and recording it for a blur
+ * made every frame of it heavy, while there is only plain background under these controls.
+ */
+@Composable
+fun Modifier.glass(shape: Shape): Modifier {
+    val dark = LocalIsDarkTheme.current
+    return floatingHalo(shape).clip(shape)
+        .background(Brush.verticalGradient(listOf(lerp(HighlightedIconButtonDefaults.fillEdge(dark), Color.White, if (dark) 0.05f else 0f), HighlightedIconButtonDefaults.fillCenter(dark))))
+        .materialShadowEdge(HighlightedIconButtonDefaults.stroke(dark), cornerWeight = MaterialShadowEdgeDefaults.CapsuleCornerWeight, edgeStyle = GradientStrokeStyle.EDGE_STYLE_1)
+}
 
 /** Does something at once, and again and again, faster, while the finger stays. n counts the repeats. */
 private fun Modifier.held(key: Any?, down: (Boolean) -> Unit, act: (Int) -> Unit) = pointerInput(key) {
@@ -202,7 +227,7 @@ fun MovePad(modifier: Modifier = Modifier, by: (Int, Int) -> Unit) {
     val lim = with(LocalDensity.current) { 10.dp.toPx() }
     val unit = with(LocalDensity.current) { 3.4.dp.toPx() }                                   // finger travel for one pixel of the face
     val go by rememberUpdatedState(by)
-    Box(modifier.size(110.dp).clip(CircleShape).background(panelColor().copy(alpha = 0.9f)).border(1.dp, COUITheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(110.dp).glass(CircleShape).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
         fun n(k: Int) = if (k < 14) 1 else if (k < 40) 2 else 4
         Hold("up", "Up", Modifier.align(Alignment.TopCenter)) { go(0, -n(it)) }
         Hold("down", "Down", Modifier.align(Alignment.BottomCenter)) { go(0, n(it)) }
@@ -232,7 +257,7 @@ fun TurnPad(angle: Int, modifier: Modifier = Modifier, by: (Int) -> Unit) {
     fun n(k: Int) = if (k < 16) 1 else 3
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("$angle°", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = COUITheme.colorScheme.onSurfaceSecondary)
-        Row(Modifier.clip(CircleShape).background(panelColor().copy(alpha = 0.9f)).border(1.dp, COUITheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape).pointerInput(Unit) { detectTapGestures { } }.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.glass(CircleShape).pointerInput(Unit) { detectTapGestures { } }.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Hold("ccw", "Turn Left") { by(-n(it)) }
             Hold("cw", "Turn Right") { by(n(it)) }
         }
@@ -271,9 +296,9 @@ fun SymbolTabs(tabs: List<SymbolTab>, selected: Int, modifier: Modifier = Modifi
 @Composable
 fun Segments(tabs: List<SymbolTab>, selected: Int, modifier: Modifier = Modifier, pick: (Int) -> Unit) {
     val at by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 1f, stiffness = 600f), label = "segment")
-    BoxWithConstraints(modifier.height(38.dp).clip(CircleShape).background(COUITheme.colorScheme.surfaceContainer).padding(3.dp)) {
+    BoxWithConstraints(modifier.height(38.dp).glass(CircleShape).padding(3.dp)) {
         val w = maxWidth / tabs.size
-        Box(Modifier.offset(x = w * at).size(w, 32.dp).clip(CircleShape).background(COUITheme.colorScheme.surfaceContainerHigh))
+        Box(Modifier.offset(x = w * at).size(w, 32.dp).clip(CircleShape).background(COUITheme.colorScheme.onSurface.copy(alpha = if (LocalIsDarkTheme.current) 0.17f else 0.09f)))
         Row(Modifier.fillMaxSize()) {
             tabs.forEachIndexed { i, t ->
                 Row(
