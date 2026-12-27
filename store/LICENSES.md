@@ -3,6 +3,9 @@
 ## Zoom faces, by Emre (@Aem2512)
 GPL-3.0, source: https://github.com/Aem2512/ZoomDial
 
+## Gölge, Retro, Tube and Zoom Landscape, by Emre (@Aem2512)
+© 2026 Emre, free to use on your own band. Digits: Google Sans Flex, DSEG (keshikan) and Big Shoulders, all SIL Open Font License.
+
 ## Facet Bold, Rings, Edge, Dials, Neon, Info and 8-Bit
 GPL-3.0, made with this repository's own face maker. Text is drawn with fonts under the SIL Open Font License (`docs/fonts`).
 

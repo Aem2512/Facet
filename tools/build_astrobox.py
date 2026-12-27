@@ -1,7 +1,7 @@
 """Builds store/astrobox.json: links to the free faces that makers share through AstroBox (github.com/AstralSightStudios/AstroBox-Repo).
 
 Nothing of theirs is copied: the page names each face and its maker in English, links to the file in the maker's own repository and shows the maker's own preview pictures from there.
-Left out: paid ones, tools and games. Faces locked for AstroBox's own app are marked, their link opens that app. English names and descriptions: store/astrobox_en.tsv.
+Left out: paid ones, tools and games, anime and other people's game characters (owner's choice, "-" in the list), and faces locked for AstroBox's own app, which nobody can install from GitHub. English names and descriptions: store/astrobox_en.tsv.
   python tools/build_astrobox.py      needs a signed-in gh; lists new free faces that have no English line yet
 """
 import collections, csv, io, json, os, re, subprocess, urllib.parse, urllib.request
@@ -94,10 +94,7 @@ for (x, k), h in zip(todo, heads):
 
 out = []
 for x in reversed(known):                                                                     # the newest first
-    locked = not x["f"]
-    if locked:
-        x["f"] = x["locked"]
-    if not x["f"]:
+    if not x["f"]:                                                                            # locked for AstroBox's app: no use here
         continue
     kind, name, about, *flag = en[x["id"]]
     own = [a["name"].strip() for a in (x["m"]["item"].get("author") or []) if isinstance(a, dict) and a.get("name")]
@@ -108,8 +105,6 @@ for x in reversed(known):                                                       
         o["maker_own"] = ", ".join(a for a in own if not a.startswith("bandbbs_")) or None
         if not o["maker_own"]:
             del o["maker_own"]
-    if locked:
-        o["locked"] = True
     if "partial" in flag:
         o["partial"] = True
     out.append(o)
