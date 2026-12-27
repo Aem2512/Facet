@@ -401,7 +401,7 @@ final class Updater {
         schedule(c, true);
     }
 
-    /** (Re)schedules the quiet background check. Called when the app opens. */
+    /** (Re)schedules the quiet background check. Called when the app opens and after an update. */
     static void schedule(Context c, boolean force) {
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class);
@@ -418,6 +418,7 @@ final class Updater {
                     .setPeriodic(period)
                     .build());
         } catch (Throwable t) {
+            android.util.Log.w("Facet", "update check not scheduled", t);
         }
     }
 }

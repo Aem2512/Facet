@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+- Fixed: the automatic update check never ran on Android 14 and newer. It now starts by itself after this update. Check Now always worked.
+- For this, Facet can now see whether the phone is online (Android's "view network connections", no question asked).
+
 ## 1.4.0
 - Depth in the face maker: give every part or group a distance, thick sides or a shadow, and the parts slide against each other when you tilt your wrist. "Depth from the Order of Layers" sets it up in one tap. The editor shows it at once and follows your phone's tilt.
 - On faces with depth, shortcuts and parts to edit on the band don't work, because only script faces can read the band's motion sensor. They haven't been tried on a real band yet.
