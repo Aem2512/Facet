@@ -119,6 +119,10 @@ object Store {
     }
     const val COMMUNITY = "Community"
 
+    /** The person behind Facet: their own designs have a tab of their own. */
+    const val OWNER = "Emre"
+    const val MINE = "By $OWNER"
+
     // ------------------------------------------------------------------ AstroBox: store/astrobox.json, made by tools/build_astrobox.py
     const val ASTROBOX = "AstroBox"
     private fun abSaved(c: Context) = File(c.filesDir, "astrobox.json")

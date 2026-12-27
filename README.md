@@ -8,7 +8,7 @@ Run Xiaomi band watch faces on your Android phone, on a 3D band, before (or with
 
 ## Features
 - **Opens `.bin` and `.face` files**, and faces inside zip or rpk files. Use +, "Open with" or Share.
-- **Store**: 102 free faces for Band 8 Pro to 11, each with its maker and license. Submit your own with an issue.
+- **Store**: 120 free faces for Band 7 to 11 and the Pro bands, each with its maker and license, plus the OpenMemeBand Community and links to AstroBox makers. Submit your own with an issue.
 - **Face maker**: build real faces on the phone, with your own fonts and pictures, hollow outlines, groups, light animations from GIFs, editable parts, shortcuts, and an always-on screen that lines up with Wake.
 - **Depth**: parts of your face at different distances slide against each other when the wrist tilts, with thick sides and shadows if you like.
 - **Smart Band 7** faces (Zepp OS) run too, in a sandbox of their own.

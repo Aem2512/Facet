@@ -5,12 +5,15 @@ import { toCanvas } from "./draw.js";
 import { slide } from "./maker/deep.js";
 
 export class NativeScreen {
-  constructor(face, index, io) {
+  /** `part`: in a face with a script, only the parts that lie "under" or "over" what the script draws (their order in the file). */
+  constructor(face, index, io, part) {
     // ids start again on every screen in some faces, so a screen looks in its own tables first
     this.face = Object.create(face, { tables: { value: null } }); const own = (face.screens[index] || {}).own;
     if (own) for (const k of Object.keys(own)) this.face[k] = own[k];
     this.io = io; this.index = index;
-    this.elements = (face.screens[index] || { elements: [] }).elements.filter((e) => e.kind !== KIND.FILE);
+    const all = (face.screens[index] || { elements: [] }).elements, at = all.findIndex((e) => e.kind === KIND.FILE);
+    this.elements = (part && at < 0 ? [] : part === "under" ? all.slice(0, at) : part === "over" ? all.slice(at + 1) : all).filter((e) => e.kind !== KIND.FILE);
+    this.part = part;
     this.pics = new Map(); this.t0 = null; this.key = null; this.unknown = new Set();
   }
   img(id) {
@@ -75,13 +78,15 @@ export class NativeScreen {
   *action(ref, x, y, depth, slot) {
     const a = this.face.actions.get(ref);
     if (!a || depth > 4) return;
-    if (a.children) { yield* this.walk(a.row ? this.row(a) : a.children, x, y, depth + 1, slot); return; }
-    const k = a.content >>> 24;
     const before = { tap: ref, x, y, slot };
+    if (a.children) { yield* this.walk(a.row ? this.row(a) : a.children, x, y, depth + 1, slot); if (a.choice) yield before; return; }
+    const k = a.content >>> 24;
+    x += a.x || 0; y += a.y || 0;
     if (k === KIND.ACTION) yield* this.action(a.content, x, y, depth + 1, slot);
     else if (k) yield { kind: k, ref: a.content, x, y, owner: slot };
     yield before;
   }
+  /** With g = null it only tells whether the picture would change. */
   render(g, now, force) {
     if (this.t0 === null) this.t0 = now;
     const ops = [], key = [];
@@ -92,16 +97,17 @@ export class NativeScreen {
     }
     if (this.tilt) key.push(this.tilt.map((v) => Math.round(v * 40)).join());
     const k = key.join("|");
+    if (!g) return k !== this.key;
     if (!force && k === this.key) return null;
     this.key = k;
-    const { w, h } = this.face.device;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
+    const over = this.part === "over", { w, h } = this.face.device;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; if (!over) { g.fillStyle = "#000"; g.fillRect(0, 0, w, h); }
     let pics = 0, px = 0;
     this.taps = [];
     let box = null;
     const grow = (x, y, bw, bh) => { box = box ? [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x + bw), Math.max(box[3], y + bh)] : [x, y, x + bw, y + bh]; };
     const bg = this.face.screens[this.index].bg;
-    if (bg >>> 24 === KIND.IMAGE) { const c = this.img(bg); if (c) { g.drawImage(c, 0, 0); px += c.width * c.height; pics++; } }
+    if (!over && bg >>> 24 === KIND.IMAGE) { const c = this.img(bg); if (c) { g.drawImage(c, 0, 0); px += c.width * c.height; pics++; } }
     for (const o of ops) {
       if (o.tap !== undefined) { if (box) { this.taps.push({ ref: o.tap, slot: o.slot, box }); } box = null; continue; }
       const r = o.draw(g);

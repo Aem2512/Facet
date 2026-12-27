@@ -104,8 +104,12 @@ export class Sim {
   key(p) { return `f:${(this.face && this.face.key) || "x"}:${p}`; }
   load(p) { try { const s = localStorage.getItem(this.key(p)); return s === null ? undefined : s; } catch { return undefined; } }
   store(p, s) { try { if (s === null) localStorage.removeItem(this.key(p)); else if (s.length < 2e6) localStorage.setItem(this.key(p), s); } catch { this.log("warn", "The face's storage is full."); } }
-  slot(ref) { return +(this.load("slot:" + ref) || 0); }
-  setSlot(ref, i) { if (this.zepp) { this.zepp.slot(ref, i); return; } this.store("slot:" + ref, String(i)); if (this.native) this.native.key = null; if (this.aod) this.aod.key = null; }
+  slot(ref) { const s = this.load("slot:" + ref); return s === undefined || s === null ? ((this.face && this.face.slots.get(ref)) || {}).first || 0 : +s || 0; }
+  /** What the band writes into a face's config.json: its style and the choice of every editable part. Scripts read it. */
+  config() { return JSON.stringify({ theme_id: "0", data_item_cfg: [...this.face.slots].map(([ref, s]) => ({ slot_uid: String(ref), ref_id: String(s.options[Math.min(this.slot(ref), s.options.length - 1)] || 0) })) }); }
+  setSlot(ref, i) { if (this.zepp) { this.zepp.slot(ref, i); return; } this.store("slot:" + ref, String(i)); for (const n of [this.native, this.under, this.over, this.aod]) if (n) n.key = null;
+    if (this.lua && this.state === "ON") { this.lua.screen("ON", "OFF"); this.lua.screen("OFF", "ON"); this.lua.poll(this.ver()); }      // like after the band's own menu: the script looks again
+  }
   clearStorage(key) { try { for (const k of Object.keys(localStorage)) if (k.startsWith(`f:${key}:`)) localStorage.removeItem(k); } catch { /* nothing stored */ } }
 
   log(level, msg) {
@@ -121,9 +125,9 @@ export class Sim {
     const face = await readFace(buf);
     if (token !== this.token) return null;
     face.key = key;
-    const next = { face, lua: null, native: null, aod: null, zepp: null };
+    const next = { face, lua: null, native: null, under: null, over: null, aod: null, zepp: null };
     const io = { log: (l, m) => token === this.token && this.log(l, m), data: (n) => this.data(n), now: () => this.now(), source: (s) => this.source(s), smooth: (a, b, c) => this.smooth(a, b, c),
-      load: (p) => this.load(p), store: (p, s) => this.store(p, s), slot: (r) => this.slot(r), longpress: (used) => { if (!used) this.longPress(); this.usedLong = used; },
+      load: (p) => this.load(p), store: (p, s) => this.store(p, s), slot: (r) => this.slot(r), config: () => this.config(), longpress: (used) => { if (!used) this.longPress(); this.usedLong = used; },
       values: () => this.values, speed: () => this.speed, opens: (name) => this.post({ type: "opens", name, code: 0 }),
       vibrate: (k) => this.post({ type: "vibrate", kind: k }), topic: (n) => this.post({ type: "topic", name: n }) };
     const prevFace = this.face, prevLua = this.lua, prevZepp = this.zepp;
@@ -140,12 +144,14 @@ export class Sim {
       if (token !== this.token) { next.lua.close(); return null; }
     }
     if (!face.zepp) next.native = new NativeScreen(face, 0, io);
+    // the band's own parts around a script: what comes before the script file lies under its drawing, what comes after lies over it
+    if (face.main && !face.zepp) for (const k of ["under", "over"]) { const n = new NativeScreen(face, 0, io, k); if (n.elements.length) next[k] = n; }
     if (face.hasAod && !face.zepp) next.aod = new NativeScreen(face, 1, io);
     return () => {                                                     // the scene calls this when the band is turned away
       if (token !== this.token) { if (next.lua) next.lua.close(); if (next.zepp) next.zepp.close(); return false; }
       if (prevLua) prevLua.close();
       if (prevZepp) prevZepp.close();
-      if (prevFace && this.native) this.native.close();
+      if (prevFace) for (const n of [this.native, this.under, this.over]) if (n) n.close();
       if (!next.zepp) { this.logs.clear(); this.prints = 0; } this.lastOver = 0;
       Object.assign(this, next);
       this.canvas.width = face.device.w; this.canvas.height = face.device.h;
@@ -194,9 +200,8 @@ export class Sim {
   }
   longPress() { this.post({ type: "longpress", slots: this.face.slots.size }); }
   tap(x, y) {
-    const n = this.native;
-    if (!n || !n.taps) return;
-    const hit = [...n.taps].reverse().find((t) => x >= t.box[0] - 4 && y >= t.box[1] - 4 && x <= t.box[2] + 4 && y <= t.box[3] + 4);
+    const taps = (this.lua ? [this.under, this.over] : [this.native]).flatMap((n) => (n && n.taps) || []);
+    const hit = taps.reverse().find((t) => x >= t.box[0] - 4 && y >= t.box[1] - 4 && x <= t.box[2] + 4 && y <= t.box[3] + 4);
     if (!hit) return;
     if (this.edit && hit.slot) { this.post({ type: "slot", ref: hit.slot }); return; }
     const a = this.face.actions.get(hit.ref), nm = a && this.face.names.get(a.name);
@@ -226,7 +231,11 @@ export class Sim {
       if (this.holdUntil && a >= this.holdUntil) { this.holdUntil = 0; this.lua.poll(this.ver()); }
       if (!this.holdUntil) { this.lastVer = this.ver(); }
       this.lua.tick(t, this.holdUntil ? this.lastVer : this.lastVer);
-      r = this.lua.render(g, t, force, this.marks);
+      const lo = this.under, up = this.over, lay = this.edit !== this.wasEdit || (lo && lo.render(null, t)) || (up && up.render(null, t));
+      r = this.lua.render(g, t, force || lay, this.marks, lo && (() => lo.render(g, t, true)));
+      if (r && up) { const q = up.render(g, t, true); r = { ...r, pics: r.pics + q.pics, px: r.px + q.px }; }
+      if (r && (this.edit || this.marks)) for (const n of [lo, up]) if (n) this.outline(g, n);
+      this.wasEdit = this.edit;
     } else {
       r = this.native.render(g, t, force || (this.edit !== this.wasEdit));
       this.wasEdit = this.edit;
@@ -237,8 +246,8 @@ export class Sim {
     if (r) { s.draws++; s.px += r.px; s.pics = r.pics; }
     return !!r;
   }
-  outline(g) {
-    for (const t of this.native.taps || []) {
+  outline(g, n = this.native) {
+    for (const t of n.taps || []) {
       const [x0, y0, x1, y1] = t.box;
       g.strokeStyle = this.edit && t.slot ? "#2f8dff" : "rgba(255,196,0,.95)"; g.lineWidth = this.edit ? 2 : 1;
       g.beginPath(); g.roundRect(x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6, this.edit ? 14 : 2); g.stroke();

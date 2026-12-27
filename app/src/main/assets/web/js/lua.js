@@ -26,7 +26,7 @@ export class LuaFace {
     g("__h_imgh", (p) => { const e = A.image(p); return e ? e.h : 0; });
     g("__h_hasimg", (p) => !!A.find(p));
     g("__h_data", (n) => { const v = io.data(n); return v === undefined || v === null ? undefined : v; });
-    g("__h_load", (p) => { const s = io.load(p); if (s !== undefined && s !== null) return s; const b = bytesOf(p); return b ? text(b) : undefined; });
+    g("__h_load", (p) => { const s = io.load(p); if (s !== undefined && s !== null) return s; const b = bytesOf(p); return b ? text(b) : io.config && (face.slots.size || face.screens.length > 2) && /(^|\/)config\.json$/.test(p) ? io.config() : undefined; });
     g("__h_store", (p, s) => io.store(p, s === undefined ? null : s));
     g("__h_file", (p) => { const k = [A.dir + p, p, "lua/" + p].find((x) => face.files.has(x)); return k ? text(face.files.get(k)) : undefined; });
     g("__h_now", () => io.now() / 1000);
@@ -70,18 +70,21 @@ export class LuaFace {
   poll(ver) { if (!this.dead) this.call(1500, "__poll", ver); }
   eval(src) { return this.call(1500, "__eval", src); }
   /** Paints if something changed. Returns the cost, or null when nothing was drawn. */
-  render(g, now, force, marks) {
+  /** `under` draws what lies below the script's own objects. */
+  render(g, now, force, marks, under) {
     if (this.dead) return null;
     const f = force || this.force; this.force = false;
     const list = this.call(1500, "__render", !!f, !!marks, now);
     if (typeof list !== "string") return null;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
     g.fillStyle = "#000"; g.fillRect(0, 0, this.face.device.w, this.face.device.h);
+    const u = under && under();
     g.save();
     let r;
     try { r = paint(g, list, this.assets, this.last); } catch (e) { this.io.log("error", "Drawing: " + e.message); r = { pics: 0, px: 0 }; }
     while (g.getTransform().e || 0) { g.setTransform(1, 0, 0, 1, 0, 0); break; }
     g.restore();
+    if (u) r = { ...r, pics: r.pics + u.pics, px: r.px + u.px };
     return r;
   }
   stats() {

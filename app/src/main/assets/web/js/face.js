@@ -200,6 +200,8 @@ export function parseFace(buf) {
     face.screens.push(screen);
   }
 
+  for (const s of face.screens) for (const e of s.elements) if (e.first) { const q = (s.own || face).slots.get(e.ref); if (q) q.first = e.first; }
+
   // preview picture, which also tells the screen size
   const po = u32(0x20);
   if (po && po + 12 < b.length) {
@@ -225,7 +227,7 @@ function record(face, screen, t, id, d, dv, b, ro) {
   const i32 = (o) => (o + 4 <= d.length ? dv.getInt32(o, true) : 0);
   if (t === 0) {
     const ref = u32(0);
-    screen.elements.push({ ref, kind: ref >>> 24, x: i16(4), y: i16(6) });
+    screen.elements.push({ ref, kind: ref >>> 24, x: i16(4), y: i16(6), ...(ref >>> 24 === KIND.SLOT && u32(8) < 128 ? { first: u32(8) } : {}) });      // first: the choice a fresh face starts with
   } else if (t === 2) {
     // pictures can be a few bytes longer than their record says
     const w = u16(4), h = u16(6), len = u32(8), fmt = d[0];
@@ -276,7 +278,7 @@ function record(face, screen, t, id, d, dv, b, ro) {
     }
     face.widgets.set(id, w);
   } else if (t === 8) {
-    const n = Math.min(u32(0), 128), options = [];
+    const n = Math.min(u16(0), 128), options = [];
     for (let i = 0; i < n; i++) options.push(u32(4 + 4 * i));
     face.slots.set(id, { options });
   } else if (t === 9) {
@@ -284,15 +286,18 @@ function record(face, screen, t, id, d, dv, b, ro) {
     // a group: its name (or zeros), how many parts, then their places; what comes after them is the group's size
     const n = d[40], ok = (z, tail) => { if (44 + n * z + tail !== d.length) return false; for (let i = 0; i < n; i++) if (![2, 3, 4, 7, 9].includes(d[44 + i * z + 7])) return false; return true; };
     const choice = n === 1 && d.length >= 56 && u32(52) >>> 24 === KIND.IMAGE;      // one choice of an editable place, with its picture for the editor
-    const [step, tail] = n > 0 && !choice && u32(4) >>> 24 !== KIND.NAME ? [[8, 0], [8, 4], [8, 8], [12, 4], [12, 8], [12, 0]].find(([z, t]) => ok(z, t)) || [0, 0] : [0, 0];
+    const z = 44 + 8 * n, several = n > 1 && n < 17 && u32(36) >>> 24 === KIND.IMAGE && z + 4 <= d.length && d.length - z <= 12 && u32(z) >>> 24 === KIND.IMAGE;      // the same with several parts
+    const [step, tail] = several ? [8, 0] : n > 0 && !choice && u32(4) >>> 24 !== KIND.NAME ? [[8, 0], [8, 4], [8, 8], [12, 4], [12, 8], [12, 0]].find(([z, t]) => ok(z, t)) || [0, 0] : [0, 0];
     if (step) {
       a.children = [];
       for (let i = 0; i < n; i++) { const q = 44 + step * i; a.children.push({ ref: u32(q + 4), kind: u32(q + 4) >>> 24, x: i16(q), y: i16(q + 2) }); }
+      if (several) { a.choice = true; a.icon = u32(36); a.action = ((u32(40) & ~255) | 1) >>> 0; }
       if (tail) { a.h = u16(d.length - tail); a.w = u16(d.length - tail + 2); a.row = (d[43] & 0x40) !== 0; }
     } else {
       a.icon = [u32(36), u32(32)].find((x) => x >>> 24 === KIND.IMAGE) || 0;
       a.action = d.length >= 48 ? u32(40) : 0;
       a.content = [u32(48), u32(44)].find((x) => x >>> 24 === KIND.ACTION || x >>> 24 === KIND.IMAGE || x >>> 24 === KIND.WIDGET) || a.icon;
+      if (choice) { a.x = i16(44); a.y = i16(46); }                      // its place inside the editable one
     }
     face.actions.set(id, a);
   }

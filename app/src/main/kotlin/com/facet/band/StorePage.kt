@@ -185,10 +185,10 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
     val here = cat.faces.filter { f -> f.files.any { it.dev == dev.id } }
     val omb = Store.target(dev.id)?.let { s.community[it] }.orEmpty()
     val free = s.links.filter { l -> l.files.any { it.dev == dev.id } }
-    val categories = (if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()) + (if (free.isNotEmpty()) listOf(Store.ASTROBOX) else emptyList()) + here.map { it.category }.distinct()
+    val categories = (if (here.any { it.author == Store.OWNER }) listOf(Store.MINE) else emptyList()) + (if (omb.isNotEmpty()) listOf(Store.COMMUNITY) else emptyList()) + (if (free.isNotEmpty()) listOf(Store.ASTROBOX) else emptyList()) + here.map { it.category }.distinct()
     val on = s.category.takeIf { it in categories }.orEmpty()
     val q = query.trim()
-    val shown = here.filter { (on.isEmpty() || it.category == on) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
+    val shown = here.filter { (on.isEmpty() || (if (on == Store.MINE) it.author == Store.OWNER else it.category == on)) && (q.isEmpty() || it.name.contains(q, true) || it.author.contains(q, true) || it.description.contains(q, true)) }
     item(key = "dev") {
         GroupCard(bottom = 12.dp) {
             WindowDropdownPreference(
@@ -214,7 +214,8 @@ fun LazyListScope.store(band: Band, s: StoreState, query: String) {
         }
     }
     val (wide, own) = if (dev.h >= dev.w * 1.7f) shown.partition { it.wide } else emptyList<StoreFace>() to shown
-    if (own.isNotEmpty() && (wide.isNotEmpty() || theirs.isNotEmpty())) item(key = "ownhead") { SectionHeader("Made for ${dev.name}") }
+    if (own.isNotEmpty() && on == Store.MINE) item(key = "minehead") { SectionHeader("Designed by ${Store.OWNER}") }
+    else if (own.isNotEmpty() && (wide.isNotEmpty() || theirs.isNotEmpty())) item(key = "ownhead") { SectionHeader("Made for ${dev.name}") }
     tiles(own)
     if (theirs.isNotEmpty()) {
         item(key = "ombhead") { SectionHeader("From the OpenMemeBand Community") }

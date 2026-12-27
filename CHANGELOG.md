@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+- Script faces that also use the band's own parts are complete now. Until now those parts were missing in the simulator: some faces were black or half empty, and Retro had no value at the bottom.
+- Retro's value can be changed in the simulator (Edit). The faces see your choice there like on the band, and start with the one their maker set.
+- Symbols and texts of some editable parts sit in their right place.
+- Store: "By Emre" is a tab of its own, next to Community and AstroBox.
+- New in the Store since 1.4.1, also for older versions: Gölge, Retro, Tube and Zoom Landscape for Band 10 and 11. The AstroBox page has no locked, anime or game faces any more.
+
 ## 1.4.1
 - Fixed: the automatic update check never ran on Android 14 and newer. It now starts by itself after this update. Check Now always worked.
 - For this, Facet can now see whether the phone is online (Android's "view network connections", no question asked).

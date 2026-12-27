@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>many</title><script src="/vendor/wasmoon.js"></script><script type="module">
+import { Sim } from "/js/sim.js";
+// several faces after each other at a fixed moment; window.go(list) -> { face: [picture, always-on picture, first errors] }
+const nap = () => new Promise((r) => setTimeout(r));
+let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+window.go = async (list) => { const out = {};
+  for (const f of list) { const log = []; seed = 7; try {
+    const s = new Sim((m) => { if (m.type === "log" && m.level === "error") log.push(String(m.msg).slice(0, 140)); });
+    s.setTime({ y: 2026, mo: 12, d: 27, h: 10, m: 36, s: 24 }); s.speed = 0; s.setNow(s.simBase); localStorage.clear();
+    const go = await s.open(await (await fetch("/faces/" + encodeURI(f))).arrayBuffer(), "k"); go(); let T = 1000;
+    for (let i = 0; i < 90; i++) { if (s.lua) s.lua.topic("sensor_accel", 0, 4.9, 8.5); s.frame((T += 16.7)); if (i % 30 === 29) await nap(); }
+    const a = s.canvas.toDataURL(); let b = null; if (s.face.hasAod) { s.setState("AOD"); for (let i = 0; i < 4; i++) s.frame((T += 16.7)); b = s.canvas.toDataURL(); }
+    out[f] = [a, b, log.slice(0, 2)]; if (s.lua) s.lua.close(); } catch (e) { out[f] = ["x" + e.message, null, log]; } }
+  return out; };
+document.title = "ready";
+</script>
